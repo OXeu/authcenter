@@ -34,6 +34,8 @@ func (s *Server) fail(c *gin.Context, err error) {
 		status = http.StatusBadRequest
 	case errors.Is(err, store.ErrKeyChanged):
 		status = http.StatusConflict
+	case errors.Is(err, store.ErrClientSecretRequired), errors.Is(err, store.ErrClientSecretLimit):
+		status = http.StatusConflict
 	case errors.Is(err, store.ErrProtectedUser):
 		status = http.StatusForbidden
 	}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -113,8 +114,16 @@ func executeAPITool(ctx context.Context, api http.Handler, op apiOperation, inpu
 		if !ok {
 			return apiToolResult{}, fmt.Errorf("id must be a string")
 		}
-		path = strings.Replace(path, ":id", id, 1)
+		path = strings.Replace(path, ":id", url.PathEscape(id), 1)
 		delete(body, "id")
+	}
+	if strings.Contains(path, ":secret") {
+		value, ok := input["secret"]
+		if !ok {
+			return apiToolResult{}, fmt.Errorf("secret is required")
+		}
+		path = strings.Replace(path, ":secret", url.PathEscape(fmt.Sprint(value)), 1)
+		delete(body, "secret")
 	}
 	payload, err := json.Marshal(body)
 	if err != nil {

@@ -66,6 +66,9 @@ func (s *Server) apiOperations() []apiOperation {
 		return objectSchema(properties, required...)
 	}
 	empty := objectSchema(nil)
+	clientSecretSchema := func(clientID map[string]any) map[string]any {
+		return objectSchema(map[string]any{"id": clientID, "secret": map[string]any{"type": "integer", "minimum": 1, "description": "Secret identifier from the list operation."}}, "id", "secret")
+	}
 	byID := objectSchema(map[string]any{"id": id}, "id")
 	return []apiOperation{
 		{"get_identity", "Read the current account identity.", http.MethodGet, "/me", store.AccountRead, s.apiMe, empty},
@@ -85,6 +88,9 @@ func (s *Server) apiOperations() []apiOperation {
 		{"create_client", "Register an application; the client secret is returned once.", http.MethodPost, "/clients", store.ClientsWrite, s.apiCreateClient, client(false)},
 		{"update_client", "Edit an application you own, or any application as administrator.", http.MethodPatch, "/clients/:id", store.ClientsWrite, s.apiUpdateClient, client(true)},
 		{"delete_client", "Delete an application and invalidate its OAuth tokens.", http.MethodDelete, "/clients/:id", store.ClientsDelete, s.apiDeleteClient, byID},
+		{"list_client_secrets", "List the secret identifiers of an application you own; digests are never returned.", http.MethodGet, "/clients/:id/secrets", store.ClientsRead, s.apiClientSecrets, byID},
+		{"create_client_secret", "Add another secret to a confidential application; the new secret is returned once.", http.MethodPost, "/clients/:id/secrets", store.ClientsWrite, s.apiAddClientSecret, byID},
+		{"delete_client_secret", "Delete one secret of an application while keeping at least one secret.", http.MethodDelete, "/clients/:id/secrets/:secret", store.ClientsWrite, s.apiDeleteClientSecret, clientSecretSchema(id)},
 		{"list_users", "List users; requires administrator role.", http.MethodGet, "/users", store.UsersRead, s.apiListUsers, empty},
 		{"update_user_role", "Change another user's role; requires administrator role.", http.MethodPatch, "/users/:id", store.UsersWrite, s.apiSetRole, objectSchema(map[string]any{"id": id, "role": map[string]any{"type": "string", "enum": []string{"user", "admin"}}}, "id", "role")},
 		{"ban_user", "Ban another user until a future time and invalidate their credentials; administrators only.", http.MethodPut, "/users/:id/ban", store.UsersWrite, s.apiBanUser, objectSchema(map[string]any{"id": id, "until": stringSchema("Future ban expiry in RFC 3339 format.")}, "id", "until")},

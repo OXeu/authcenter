@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -299,5 +300,56 @@ func TestUserOwnershipAndClientRevocation(t *testing.T) {
 	}
 	if userinfoStatus(f.router, tokens["access_token"].(string)) != 401 {
 		t.Fatal("disabled client token accepted")
+	}
+}
+
+func TestClientSecretsSupportMultipleActiveValues(t *testing.T) {
+	f := newFlows(t)
+	id, first := createClient(t, f, false)
+	if listed := responseJSON(t, f.request("GET", "/api/v1/clients/"+id+"/secrets", nil))["secrets"].([]any); len(listed) != 1 {
+		t.Fatalf("initial secrets: %d", len(listed))
+	} else if _, leaked := listed[0].(map[string]any)["hash"]; leaked {
+		t.Fatal("secret digest leaked")
+	}
+	response := f.request("POST", "/api/v1/clients/"+id+"/secrets", nil)
+	if response.Code != 201 || response.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("add secret: %d %s", response.Code, response.Body.String())
+	}
+	second := responseJSON(t, response)["client_secret"].(string)
+	if second == "" || second == first {
+		t.Fatal("second secret is not new")
+	}
+	for _, secret := range []string{first, second} {
+		exchange(t, f, id, secret, issueCode(t, f, id, ""), "")
+	}
+	secrets := responseJSON(t, f.request("GET", "/api/v1/clients/"+id+"/secrets", nil))["secrets"].([]any)
+	if len(secrets) != 2 {
+		t.Fatalf("secrets after add: %d", len(secrets))
+	}
+	ids := []uint{}
+	for _, item := range secrets {
+		ids = append(ids, uint(item.(map[string]any)["id"].(float64)))
+	}
+	removed, kept := ids[0], ids[1]
+	if code := f.request("DELETE", "/api/v1/clients/"+id+"/secrets/"+strconv.FormatUint(uint64(removed), 10), nil).Code; code != 204 {
+		t.Fatalf("delete secret: %d", code)
+	}
+	remaining := responseJSON(t, f.request("GET", "/api/v1/clients/"+id+"/secrets", nil))["secrets"].([]any)
+	if len(remaining) != 1 || uint(remaining[0].(map[string]any)["id"].(float64)) != kept {
+		t.Fatalf("secrets after delete: %v", remaining)
+	}
+	exchange(t, f, id, second, issueCode(t, f, id, ""), "")
+	if code := f.request("DELETE", "/api/v1/clients/"+id+"/secrets/"+strconv.FormatUint(uint64(kept), 10), nil).Code; code != 409 {
+		t.Fatalf("last secret deletion allowed: %d", code)
+	}
+	if f.request("DELETE", "/api/v1/clients/"+id+"/secrets/999999", nil).Code != 404 {
+		t.Fatal("unknown secret id accepted")
+	}
+	published, _ := createClient(t, f, true)
+	if f.request("POST", "/api/v1/clients/"+published+"/secrets", nil).Code != 400 {
+		t.Fatal("public client accepted a secret")
+	}
+	if f.request("GET", "/api/v1/clients/"+published+"/secrets", nil).Code != 200 {
+		t.Fatal("public client secret listing failed")
 	}
 }
