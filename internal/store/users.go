@@ -77,6 +77,9 @@ func (s *Store) DeleteUser(ctx context.Context, actor, target uint) error {
 		if err := tx.db.WithContext(ctx).Where("user_id = ? OR client_id IN (?)", target, clients).Delete(&OAuthGrant{}).Error; err != nil {
 			return queryErr("delete user grants", err)
 		}
+		if err := tx.db.WithContext(ctx).Where("client_id IN (?)", clients).Delete(&OAuthClientSecret{}).Error; err != nil {
+			return queryErr("delete user client secrets", err)
+		}
 		if err := tx.db.WithContext(ctx).Where("owner_id = ?", target).Delete(&OAuthClient{}).Error; err != nil {
 			return queryErr("delete user applications", err)
 		}

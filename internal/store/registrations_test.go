@@ -172,3 +172,28 @@ func TestOAuthRegistrationRevocationLifecycle(t *testing.T) {
 		})
 	}
 }
+
+func TestMigrateOAuthClientSecretsMovesLegacyHash(t *testing.T) {
+	dsn := "file:" + rand.Text() + "?mode=memory&cache=shared"
+	s := registrationStore(t, dsn)
+	user, err := s.UserByEmail(t.Context(), "admin@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := OAuthClient{ID: "legacy", Name: "Legacy", OwnerID: user.ID, Homepage: "https://app.example", SecretHash: "legacy-hash", RedirectURIs: []string{"https://app.example/cb"}, Scopes: []string{"profile"}}
+	seedRegistrationRecords(t, s, &legacy)
+	for range 2 {
+		s = registrationStore(t, dsn)
+		secrets, err := s.ListOAuthClientSecrets(t.Context(), legacy.ID)
+		if err != nil || len(secrets) != 1 || secrets[0].Hash != "legacy-hash" {
+			t.Fatalf("legacy secret not migrated: %v %v", secrets, err)
+		}
+		var client OAuthClient
+		if err := s.db.WithContext(t.Context()).First(&client, "id = ?", legacy.ID).Error; err != nil {
+			t.Fatal(err)
+		}
+		if client.SecretHash != "" {
+			t.Fatal("legacy column kept the moved hash")
+		}
+	}
+}

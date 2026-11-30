@@ -22,9 +22,13 @@ func TestOpenIDMigrationPreservesExistingClientsAndGrants(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, got := range clients {
-			if !slices.Equal(got.Scopes, []string{"profile", "email", "openid"}) || got.SecretHash != "unchanged" ||
+			if !slices.Equal(got.Scopes, []string{"profile", "email", "openid"}) || got.SecretHash != "" ||
 				!slices.Equal(got.RedirectURIs, client.RedirectURIs) || got.Disabled != (got.ID == "disabled") {
 				t.Fatal("migration changed client metadata or repeated scope", got.ID)
+			}
+			secrets, err := s.ListOAuthClientSecrets(t.Context(), got.ID)
+			if err != nil || len(secrets) != 1 || secrets[0].Hash != "unchanged" {
+				t.Fatalf("migration lost the client secret: %v %v", secrets, err)
 			}
 		}
 	}
