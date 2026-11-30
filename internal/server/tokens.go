@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"errors"
@@ -31,6 +32,19 @@ func (s *Server) mountTokenEndpoints(r *gin.Engine) {
 	for _, path := range []string{"/oauth/register", "/oauth/token", "/oauth/revoke", "/oauth/userinfo", "/oauth/jwks"} {
 		public.OPTIONS(path, func(c *gin.Context) { c.Status(http.StatusNoContent) })
 	}
+}
+
+func (s *Server) clientSecretMatches(ctx context.Context, clientID, secret string) bool {
+	secrets, err := s.store.ListOAuthClientSecrets(ctx, clientID)
+	if err != nil {
+		return false
+	}
+	offered := []byte(digest(secret))
+	match := 0
+	for _, candidate := range secrets {
+		match |= subtle.ConstantTimeCompare(offered, []byte(candidate.Hash))
+	}
+	return match == 1
 }
 
 func (s *Server) authenticateClient(c *gin.Context) (store.OAuthClient, bool) {
@@ -78,7 +92,7 @@ func (s *Server) authenticateClient(c *gin.Context) (store.OAuthClient, bool) {
 		valid = secret == "" && c.GetHeader("Authorization") == ""
 	}
 	if valid && !client.Public {
-		valid = secret != "" && subtle.ConstantTimeCompare([]byte(client.SecretHash), []byte(digest(secret))) == 1
+		valid = secret != "" && s.clientSecretMatches(c.Request.Context(), client.ID, secret)
 	}
 	if !valid {
 		c.Header("WWW-Authenticate", `Basic realm="authcenter"`)

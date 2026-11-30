@@ -10,10 +10,20 @@ import type { PageContext } from './page.ts'
 const props = defineProps<{ data: PageData; page: PageContext; title: string }>()
 const { data, page } = props
 const { msg } = page
-const { state, form, refresh, select, edit, editChoices, choose, actionsFor } = createWorkspace(
-  data,
-  page,
-)
+const {
+  state,
+  form,
+  refresh,
+  select,
+  edit,
+  editChoices,
+  choose,
+  actionsFor,
+  manageSecrets,
+  closeSecrets,
+  createSecret,
+  secretActions,
+} = createWorkspace(data, page)
 const choiceEditor = computed(() => data.page === 'users')
 const applications = computed(() => data.page === 'applications')
 const clients = computed(() => applications.value && state.tab === 'clients')
@@ -51,6 +61,9 @@ function showLogo(row: Record<string, any>, column: string) {
 }
 function canEdit(row: Record<string, any>) {
   return !applications.value || (clients.value && !row.dynamic)
+}
+function canManageSecrets(row: Record<string, any>) {
+  return clients.value && !row.public && !row.dynamic
 }
 onMounted(refresh)
 </script>
@@ -131,6 +144,14 @@ onMounted(refresh)
             >
               {{ msg('common.edit') }}
             </Button>
+            <Button
+              v-if="canManageSecrets(row)"
+              :disabled="state.busy"
+              @click="manageSecrets(row)"
+              variant="ghost"
+            >
+              {{ msg('apps.secrets') }}
+            </Button>
             <DangerActions
               :actions="actionsFor(row)"
               :label="msg('common.more')"
@@ -144,5 +165,47 @@ onMounted(refresh)
   <p v-if="!state.busy && !state.rows.length" class="mt-4 text-sm text-muted-foreground">
     {{ msg('apps.empty') }}
   </p>
+  <dialog
+    v-if="state.secretsOf"
+    class="dialog-panel"
+    :aria-label="msg('apps.secrets')"
+    @cancel="closeSecrets"
+  >
+    <div class="space-y-3">
+      <h2 class="text-base font-semibold">{{ msg('apps.secrets') }}: {{ state.secretsOf.name }}</h2>
+      <table class="table" :aria-label="msg('apps.secrets')" :aria-busy="state.busy">
+        <thead>
+          <tr>
+            <th scope="col">{{ msg('apps.secretId') }}</th>
+            <th scope="col">{{ msg('apps.secretCreated') }}</th>
+            <th scope="col">{{ msg('common.actions') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="secret in state.secrets" :key="secret.id">
+            <td :data-label="msg('apps.secretId')">{{ secret.id }}</td>
+            <td :data-label="msg('apps.secretCreated')">
+              {{ new Date(secret.created_at).toLocaleString() }}
+            </td>
+            <td :data-label="msg('common.actions')">
+              <DangerActions
+                :actions="secretActions(secret)"
+                :label="msg('common.more')"
+                :disabled="state.busy"
+              />
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="flex flex-wrap justify-end gap-2">
+        <Button :disabled="state.busy" @click="createSecret" variant="primary">
+          {{ msg('apps.addSecret') }}
+        </Button>
+        <Button :disabled="state.busy" @click="closeSecrets" variant="ghost">
+          {{ msg('common.cancel') }}
+        </Button>
+      </div>
+    </div>
+  </dialog>
   <DialogPanel v-if="form.open" :form="form" :msg="msg" />
 </template>

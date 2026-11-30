@@ -45,7 +45,7 @@ func Open(ctx context.Context, dialector gorm.Dialector, adminEmail, adminName s
 		pool.SetMaxOpenConns(1)
 	}
 	if err := db.WithContext(ctx).AutoMigrate(
-		&User{}, &UserEmail{}, &TOTPDevice{}, &Session{}, &APIKey{}, &LoginChallenge{}, &LoginLimit{}, &OAuthClient{}, &OAuthRegistration{}, &AuthorizationRequest{}, &OAuthGrant{}, &AuthorizationCode{}, &OAuthToken{},
+		&User{}, &UserEmail{}, &TOTPDevice{}, &Session{}, &APIKey{}, &LoginChallenge{}, &LoginLimit{}, &OAuthClient{}, &OAuthClientSecret{}, &OAuthRegistration{}, &AuthorizationRequest{}, &OAuthGrant{}, &AuthorizationCode{}, &OAuthToken{},
 	); err != nil {
 		return nil, fmt.Errorf("migrate schema: %w", err)
 	}
@@ -60,6 +60,9 @@ func Open(ctx context.Context, dialector gorm.Dialector, adminEmail, adminName s
 		return nil, err
 	}
 	if err := s.migrateOpenIDClients(ctx); err != nil {
+		return nil, err
+	}
+	if err := s.migrateOAuthClientSecrets(ctx); err != nil {
 		return nil, err
 	}
 	if err := s.ensureAdmin(ctx, adminEmail, adminName); err != nil {

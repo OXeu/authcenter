@@ -8,6 +8,7 @@ export const dangerOperations = {
   deleteUser: 'users.delete',
   banUser: 'users.ban',
   unbanUser: 'users.unban',
+  deleteClientSecret: 'apps.deleteSecret',
   deleteKey: 'common.delete',
   rotateKey: 'keys.rotate',
 } as const

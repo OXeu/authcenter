@@ -29,12 +29,18 @@ func (s *Store) migrateOpenIDClients(ctx context.Context) error {
 	})
 }
 
-// CreateOAuthClient registers an application.
+// CreateOAuthClient registers an application and its first secret, if any.
 func (s *Store) CreateOAuthClient(ctx context.Context, client OAuthClient) error {
-	if err := s.db.WithContext(ctx).Create(&client).Error; err != nil {
-		return fmt.Errorf("create oauth client: %w", err)
-	}
-	return nil
+	return s.Transaction(ctx, func(tx *Store) error {
+		if err := tx.db.WithContext(ctx).Create(&client).Error; err != nil {
+			return fmt.Errorf("create oauth client: %w", err)
+		}
+		if client.SecretHash == "" {
+			return nil
+		}
+		secret := OAuthClientSecret{ClientID: client.ID, Hash: client.SecretHash, CreatedAt: client.CreatedAt}
+		return queryErr("create client secret", tx.db.WithContext(ctx).Create(&secret).Error)
+	})
 }
 
 // OAuthClientByID loads an enabled application.

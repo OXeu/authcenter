@@ -4,7 +4,7 @@
 
 登录 `/applications`，创建应用，填写名称、主页、多个回调 URL（每行一个）和 Logo。Logo 支持 PNG/JPEG，最大 512 KiB、1024 × 1024 像素。主页可以使用 HTTPS，也可以使用本机回环地址或局域网私有 IP 的 HTTP 地址。回调 URI 不做格式、协议、域名或路径校验，按客户端提交的原值保存。
 
-机密应用保存创建时返回的 `client_secret`。公开客户端没有密钥，只能通过 PKCE 兑换授权码。创建后可以编辑名称、主页、Logo 和回调列表。
+机密应用保存创建时返回的 `client_secret`，之后可以再新建更多密钥。公开客户端没有密钥，只能通过 PKCE 兑换授权码。创建后可以编辑名称、主页、Logo 和回调列表。
 
 ## 授权
 
@@ -70,30 +70,32 @@ curl https://auth.example/oauth/revoke -u 'CLIENT_ID:CLIENT_SECRET' -d token=TOK
 
 管理 API 接受浏览器登录会话或 `Authorization: Bearer ac_...` API Key。浏览器写请求需要 `/api/v1/me` 返回的 `csrf` 作为 `X-CSRF-Token`；API Key 请求按独立权限检查，无需 CSRF。显式 Authorization 优先于 Cookie，错误密钥不会回退到浏览器身份。OAuth 访问令牌不能直接调用管理 API；通过 [MCP](/docs/mcp) 使用 OAuth 授权。
 
-| 方法           | 路径                                 | 作用                                                                             |
-| -------------- | ------------------------------------ | -------------------------------------------------------------------------------- |
-| GET            | `/api/v1/me`                         | 当前用户与 CSRF                                                                  |
-| GET / POST     | `/api/v1/clients`                    | 列出 / 注册应用                                                                  |
-| PATCH / DELETE | `/api/v1/clients/:id`                | 编辑 / 删除应用                                                                  |
-| GET            | `/applications/:id/logo`             | 应用 Logo                                                                        |
-| GET            | `/api/v1/grants`                     | 当前用户的授权                                                                   |
-| DELETE         | `/api/v1/grants/:id`                 | 撤销自己的授权                                                                   |
-| GET            | `/api/v1/users`                      | 管理员列出用户                                                                   |
-| PATCH          | `/api/v1/users/:id`                  | 管理员修改角色                                                                   |
-| DELETE         | `/api/v1/users/:id`                  | 管理员删除用户及其应用                                                           |
-| PUT / DELETE   | `/api/v1/users/:id/ban`              | 封禁 / 解封用户；封禁 JSON 为 `{"until":"2026-12-01T00:00:00Z"}`，时间必须在未来 |
-| GET            | `/api/v1/account/security`           | 当前账号安全状态                                                                 |
-| PUT            | `/api/v1/account/password`           | 设置密码：`current_password`、`password`                                         |
-| POST           | `/api/v1/account/email`              | 发起邮箱修改：`email`、`password`，返回 `request`                                |
-| POST           | `/api/v1/account/email/verify`       | 确认邮箱修改：`request`、`code`                                                  |
-| POST           | `/api/v1/account/emails`             | 发起附加邮箱绑定：`email`、`password`，返回 `request`                            |
-| POST           | `/api/v1/account/emails/verify`      | 验证绑定：`request`、`code`，保留当前主邮箱                                      |
-| PUT            | `/api/v1/account/emails/:id/primary` | 选择已验证的主邮箱：`password`                                                   |
-| DELETE         | `/api/v1/account/emails/:id`         | 解绑非主邮箱：`password`                                                         |
-| PATCH          | `/api/v1/account/totp/:id`           | 重命名已绑定身份验证器：`name`，去除首尾空白后为 1–100 字节                      |
-| DELETE         | `/api/v1/account/totp`               | 移除身份验证器：设备 `id`、`password`、该设备的 `code`                           |
-| GET / PUT      | `/api/v1/settings`                   | 管理员读取脱敏配置 / 保存 `{"values":{"AC_ALLOW_REGISTRATION":"false"}}`         |
-| POST           | `/api/v1/settings/refresh`           | 管理员刷新当前实例配置，返回 `restart_required` 列表                             |
+| 方法           | 路径                                  | 作用                                                                             |
+| -------------- | ------------------------------------- | -------------------------------------------------------------------------------- |
+| GET            | `/api/v1/me`                          | 当前用户与 CSRF                                                                  |
+| GET / POST     | `/api/v1/clients`                     | 列出 / 注册应用                                                                  |
+| PATCH / DELETE | `/api/v1/clients/:id`                 | 编辑 / 删除应用                                                                  |
+| GET / POST     | `/api/v1/clients/:id/secrets`         | 列出 / 新建客户端密钥                                                            |
+| DELETE         | `/api/v1/clients/:id/secrets/:secret` | 删除一个客户端密钥                                                               |
+| GET            | `/applications/:id/logo`              | 应用 Logo                                                                        |
+| GET            | `/api/v1/grants`                      | 当前用户的授权                                                                   |
+| DELETE         | `/api/v1/grants/:id`                  | 撤销自己的授权                                                                   |
+| GET            | `/api/v1/users`                       | 管理员列出用户                                                                   |
+| PATCH          | `/api/v1/users/:id`                   | 管理员修改角色                                                                   |
+| DELETE         | `/api/v1/users/:id`                   | 管理员删除用户及其应用                                                           |
+| PUT / DELETE   | `/api/v1/users/:id/ban`               | 封禁 / 解封用户；封禁 JSON 为 `{"until":"2026-12-01T00:00:00Z"}`，时间必须在未来 |
+| GET            | `/api/v1/account/security`            | 当前账号安全状态                                                                 |
+| PUT            | `/api/v1/account/password`            | 设置密码：`current_password`、`password`                                         |
+| POST           | `/api/v1/account/email`               | 发起邮箱修改：`email`、`password`，返回 `request`                                |
+| POST           | `/api/v1/account/email/verify`        | 确认邮箱修改：`request`、`code`                                                  |
+| POST           | `/api/v1/account/emails`              | 发起附加邮箱绑定：`email`、`password`，返回 `request`                            |
+| POST           | `/api/v1/account/emails/verify`       | 验证绑定：`request`、`code`，保留当前主邮箱                                      |
+| PUT            | `/api/v1/account/emails/:id/primary`  | 选择已验证的主邮箱：`password`                                                   |
+| DELETE         | `/api/v1/account/emails/:id`          | 解绑非主邮箱：`password`                                                         |
+| PATCH          | `/api/v1/account/totp/:id`            | 重命名已绑定身份验证器：`name`，去除首尾空白后为 1–100 字节                      |
+| DELETE         | `/api/v1/account/totp`                | 移除身份验证器：设备 `id`、`password`、该设备的 `code`                           |
+| GET / PUT      | `/api/v1/settings`                    | 管理员读取脱敏配置 / 保存 `{"values":{"AC_ALLOW_REGISTRATION":"false"}}`         |
+| POST           | `/api/v1/settings/refresh`            | 管理员刷新当前实例配置，返回 `restart_required` 列表                             |
 
 账户安全接口返回 `emails`（`id`、`email`、`verified`、`primary`、`created_at`）和 `totp_devices`（`id`、`name`、`created_at`），不返回已绑定设备的密钥。原 `/account/email` 和 `/account/email/verify` 仍可绑定新邮箱并直接设为主邮箱，同时保留旧邮箱。修改邮箱绑定、切换主邮箱或移除身份验证器会撤销其他会话、API Key 和应用授权，保留发起操作的浏览器会话。
 
@@ -110,6 +112,14 @@ curl https://auth.example/oauth/revoke -u 'CLIENT_ID:CLIENT_SECRET' -d token=TOK
 ```
 
 PATCH 使用相同资料字段，`logo` 为空或省略时保留原图；不修改客户端密钥、ID、所有者或客户端类型。每个应用最多 20 个回调。MCP 动态注册信息独立保存，不创建应用，也不通过应用管理 API 编辑或删除；用户通过“我的授权”或令牌撤销端点撤销访问。
+
+机密应用可以有多个同时有效的客户端密钥，最多 10 个，并且至少保留一个。
+
+- `GET /api/v1/clients/:id/secrets` 只返回每个密钥的编号与创建时间，不返回密钥或摘要。
+- `POST /api/v1/clients/:id/secrets` 新建一个密钥，并在响应中返回一次明文。
+- `DELETE /api/v1/clients/:id/secrets/:secret` 删除指定编号的密钥，删除最后一个时返回 HTTP 409。
+
+任何仍有效的密钥都能兑换令牌，因此可以先新建再删除旧密钥，完成不中断的更换。
 
 撤销 MCP 动态客户端的最后一份未撤销授权会同时删除其注册信息，再次连接需要重新注册。账户安全操作引起的授权撤销同样执行清理；手动注册应用保留。
 

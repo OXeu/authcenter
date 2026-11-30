@@ -164,12 +164,17 @@ func TestMCPToolParityAndPermissions(t *testing.T) {
 	if len(tools) != len(f.srv.apiOperations()) {
 		t.Fatalf("tool coverage %d", len(tools))
 	}
+	clientForPath, _ := createClient(t, f, false)
 	for _, op := range f.srv.apiOperations() {
 		if op.Method != "GET" {
 			continue
 		}
-		rest := f.request("GET", "/api/v1"+op.Path, nil)
-		tool := mcpCall(t, f, token, op.Name, nil)
+		pathArgs := map[string]any{}
+		if strings.Contains(op.Path, ":id") {
+			pathArgs["id"] = clientForPath
+		}
+		rest := f.request("GET", "/api/v1"+strings.ReplaceAll(op.Path, ":id", clientForPath), nil)
+		tool := mcpCall(t, f, token, op.Name, pathArgs)
 		if toolStatus(t, tool) != rest.Code {
 			t.Fatalf("%s status differs", op.Name)
 		}

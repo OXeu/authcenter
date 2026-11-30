@@ -120,3 +120,62 @@ it('changes a user role through the row menu after confirmation', async () => {
     expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ role: 'admin' }) }),
   )
 })
+it('lists client secrets without digests and creates a new one', async () => {
+  const w = createWorkspace(data, createPage(data))
+  vi.mocked(fetch).mockResolvedValueOnce({
+    ok: true,
+    status: 200,
+    json: async () => ({ secrets: [{ id: 1, created_at: '2026-01-01T00:00:00Z' }] }),
+  } as Response)
+  await w.manageSecrets({ id: 'app', name: 'App' })
+  expect(fetch).toHaveBeenCalledWith(
+    '/api/v1/clients/app/secrets',
+    expect.objectContaining({ method: 'GET' }),
+  )
+  expect(w.state.secrets).toHaveLength(1)
+  vi.mocked(fetch).mockResolvedValueOnce({
+    ok: true,
+    status: 201,
+    json: async () => ({ client: { id: 'app' }, client_secret: 'second-secret' }),
+  } as Response)
+  vi.mocked(fetch).mockResolvedValueOnce({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      secrets: [
+        { id: 1, created_at: '2026-01-01T00:00:00Z' },
+        { id: 2, created_at: '2026-01-02T00:00:00Z' },
+      ],
+    }),
+  } as Response)
+  w.createSecret()
+  await w.form.submit()
+  expect(fetch).toHaveBeenCalledWith(
+    '/api/v1/clients/app/secrets',
+    expect.objectContaining({ method: 'POST' }),
+  )
+  expect(w.form.token).toContain('second-secret')
+  expect(w.state.secrets).toHaveLength(2)
+})
+it('deletes one client secret through a confirmed action', async () => {
+  const w = createWorkspace(data, createPage(data))
+  w.state.secretsOf = { id: 'app', name: 'App' }
+  vi.mocked(fetch).mockResolvedValueOnce({
+    ok: true,
+    status: 204,
+    json: async () => null,
+  } as Response)
+  vi.mocked(fetch).mockResolvedValueOnce({
+    ok: true,
+    status: 200,
+    json: async () => ({ secrets: [{ id: 2, created_at: '2026-01-02T00:00:00Z' }] }),
+  } as Response)
+  w.secretActions({ id: 1, created_at: '2026-01-01T00:00:00Z' })[0].request()
+  expect(fetch).not.toHaveBeenCalled()
+  await w.form.submit()
+  expect(fetch).toHaveBeenCalledWith(
+    '/api/v1/clients/app/secrets/1',
+    expect.objectContaining({ method: 'DELETE' }),
+  )
+  expect(w.state.secrets).toHaveLength(1)
+})

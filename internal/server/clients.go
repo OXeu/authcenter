@@ -14,6 +14,7 @@ import (
 	"net/netip"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -163,6 +164,54 @@ func (s *Server) apiUpdateClient(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, client)
+}
+
+func (s *Server) apiClientSecrets(c *gin.Context) {
+	client, ok := s.ownedClient(c)
+	if !ok {
+		return
+	}
+	secrets, err := s.store.ListOAuthClientSecrets(c.Request.Context(), client.ID)
+	if err != nil {
+		s.fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"secrets": secrets})
+}
+
+func (s *Server) apiAddClientSecret(c *gin.Context) {
+	client, ok := s.ownedClient(c)
+	if !ok {
+		return
+	}
+	if client.Public {
+		s.fail(c, fmt.Errorf("%w: public clients have no secret", errBadRequest))
+		return
+	}
+	secret := rand.Text() + rand.Text()
+	if err := s.store.AddOAuthClientSecret(c.Request.Context(), client.ID, digest(secret)); err != nil {
+		s.fail(c, err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusCreated, gin.H{"client": client, "client_secret": secret})
+}
+
+func (s *Server) apiDeleteClientSecret(c *gin.Context) {
+	client, ok := s.ownedClient(c)
+	if !ok {
+		return
+	}
+	id, err := strconv.ParseUint(c.Param("secret"), 10, 64)
+	if err != nil || id == 0 {
+		s.fail(c, fmt.Errorf("%w: invalid secret id", errBadRequest))
+		return
+	}
+	if err := s.store.DeleteOAuthClientSecret(c.Request.Context(), client.ID, uint(id)); err != nil {
+		s.fail(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
 }
 
 func (s *Server) apiDeleteClient(c *gin.Context) {

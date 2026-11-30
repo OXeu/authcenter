@@ -16,9 +16,16 @@ export type Application = {
   scopes: string[]
 }
 export type Grant = { id: string; client_id: string; scope: string }
+export type ClientSecret = { id: number; created_at: string }
 export function createWorkspace(data: PageData, page: PageContext) {
   const form = createForm(page)
-  const state = reactive({ rows: [] as Record<string, any>[], tab: 'clients', busy: false })
+  const state = reactive({
+    rows: [] as Record<string, any>[],
+    tab: 'clients',
+    busy: false,
+    secretsOf: null as Record<string, any> | null,
+    secrets: [] as ClientSecret[],
+  })
   const path = () => (data.page === 'users' ? '/api/v1/users' : `/api/v1/${state.tab}`)
   async function refresh() {
     state.busy = true
@@ -150,12 +157,24 @@ export function createWorkspace(data: PageData, page: PageContext) {
         }),
       ]
     }
-    const id = state.tab === 'grants' ? 'revokeGrant' : 'deleteClient'
+    if (state.tab === 'grants') {
+      return [
+        dangerAction(
+          form,
+          'revokeGrant',
+          page.msg('apps.revoke'),
+          row.name ?? row.client_id,
+          async () => {
+            await mutate(`${path()}/${row.id}`, 'DELETE')
+          },
+        ),
+      ]
+    }
     return [
       dangerAction(
         form,
-        id,
-        page.msg(id === 'revokeGrant' ? 'apps.revoke' : 'common.delete'),
+        'deleteClient',
+        page.msg('common.delete'),
         row.name ?? row.client_id,
         async () => {
           await mutate(`${path()}/${row.id}`, 'DELETE')
@@ -163,7 +182,79 @@ export function createWorkspace(data: PageData, page: PageContext) {
       ),
     ]
   }
-  return { state, form, refresh, select, edit, editChoices, choose, actionsFor }
+  async function loadSecrets() {
+    const client = state.secretsOf
+    if (!client) return
+    state.busy = true
+    try {
+      const result = (await api(`/api/v1/clients/${client.id}/secrets`)) as {
+        secrets: ClientSecret[]
+      }
+      state.secrets = result.secrets
+    } catch (error) {
+      page.report(error)
+    } finally {
+      state.busy = false
+    }
+  }
+  async function manageSecrets(row: Record<string, any>) {
+    if (state.busy) return
+    state.secretsOf = row
+    state.secrets = []
+    await loadSecrets()
+  }
+  function closeSecrets() {
+    state.secretsOf = null
+    state.secrets = []
+  }
+  function createSecret() {
+    const client = state.secretsOf
+    if (!client) return
+    form.show(page.msg('apps.addSecret'), [], {}, async () => {
+      const result = (await api(`/api/v1/clients/${client.id}/secrets`, {
+        method: 'POST',
+        csrf: page.csrf,
+      })) as { client_secret?: string } | null
+      if (result?.client_secret)
+        form.token = `${page.msg('apps.clientId')}: ${client.id}\n${page.msg('apps.secret')}: ${result.client_secret}`
+      notify('success', page.msg('toast.saved'))
+      await loadSecrets()
+    })
+  }
+  function secretActions(secret: ClientSecret) {
+    return [
+      dangerAction(
+        form,
+        'deleteClientSecret',
+        page.msg('apps.deleteSecret'),
+        `#${secret.id}`,
+        async () => {
+          const client = state.secretsOf
+          if (!client) return
+          await api(`/api/v1/clients/${client.id}/secrets/${secret.id}`, {
+            method: 'DELETE',
+            csrf: page.csrf,
+          })
+          notify('success', page.msg('toast.saved'))
+          await loadSecrets()
+        },
+      ),
+    ]
+  }
+  return {
+    state,
+    form,
+    refresh,
+    select,
+    edit,
+    editChoices,
+    choose,
+    actionsFor,
+    manageSecrets,
+    closeSecrets,
+    createSecret,
+    secretActions,
+  }
 }
 
 export type APIKey = {
