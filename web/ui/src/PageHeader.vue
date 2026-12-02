@@ -31,6 +31,9 @@ const brandIcon = {
 }
 const themeLabel = computed(() => msg(props.theme === 'dark' ? 'theme.toLight' : 'theme.toDark'))
 const themeIcon = computed(() => (props.theme === 'dark' ? 'ri-moon-line' : 'ri-sun-line'))
+const mainClass = computed(() =>
+  props.centered ? 'auth-page' : 'mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8',
+)
 
 const data = props.data as PageData
 const msg = props.msg as (id: string, vars?: Record<string, string>) => string
@@ -206,12 +209,7 @@ async function logout(): Promise<void> {
     </template>
   </header>
   <DialogPanel v-if="form.open" :form="form" :msg="msg" />
-  <main
-    v-if="!headerOnly"
-    id="main"
-    class="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8"
-    :class="centered ? 'auth-page mx-auto' : ''"
-  >
+  <main v-if="!headerOnly" id="main" :class="mainClass">
     <template v-if="!centered">
       <h1 class="break-words text-xl font-semibold">{{ title }}</h1>
       <p v-if="subtitle" class="text-sm text-muted-foreground">{{ subtitle }}</p>

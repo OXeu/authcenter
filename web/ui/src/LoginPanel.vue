@@ -12,11 +12,18 @@ import type { PageContext } from './page.ts'
 const props = defineProps<{ data: PageData; page: PageContext }>()
 const { msg } = props.page
 const form = createForm(props.page)
+const brandIcon = {
+  src: '/static/brand/icon-32.webp',
+  srcset: '/static/brand/icon-64.webp 2x, /static/brand/icon-128.webp 4x',
+}
 const oauthHref = computed(() => (props.data.oauthEnabled ? '/auth/login' : ''))
 const oauthLabel = computed(() =>
   msg('login.github', { ProviderName: props.data.providerName || msg('login.providerFallback') }),
 )
-const canRegister = computed(() => Boolean(props.data.registration && props.data.emailLogin))
+const canRegister = computed(() =>
+  Boolean(props.data.localLogin && props.data.registration && props.data.emailLogin),
+)
+const passwordVariant = computed(() => (props.data.oauthEnabled ? 'secondary' : 'primary'))
 async function sendEmail() {
   try {
     await api('/auth/local/email', { method: 'POST', csrf: props.data.csrf })
@@ -78,22 +85,28 @@ function open(register: boolean) {
 </script>
 <template>
   <AuthCard
+    :eyebrow="msg('app.name')"
+    :logo-src="brandIcon.src"
+    :logo-srcset="brandIcon.srcset"
     :title="msg('login.title')"
-    :subtitle="msg('apps.description')"
+    :subtitle="msg('login.description')"
     :oauth-href="oauthHref"
     :oauth-label="oauthLabel"
   >
     <template v-if="data.localLogin">
       <p v-if="data.oauthEnabled" class="auth-divider">{{ msg('login.or') }}</p>
-      <Button @click="open(false)" variant="secondary" block size="lg">
+      <Button @click="open(false)" :variant="passwordVariant" block>
         {{ msg('login.passwordLogin') }}
       </Button>
-      <Button v-if="canRegister" @click="open(true)" variant="ghost" block size="lg">
-        {{ msg('login.register') }}
-      </Button>
     </template>
-    <template #footer>
-      <DialogPanel v-if="form.open" :form="form" :msg="msg" />
+    <template v-if="canRegister" #footer>
+      <div class="auth-foot-row">
+        <span class="auth-foot-text">{{ msg('login.noAccount') }}</span>
+        <Button @click="open(true)" variant="ghost" size="sm">
+          {{ msg('login.register') }}
+        </Button>
+      </div>
     </template>
   </AuthCard>
+  <DialogPanel v-if="form.open" :form="form" :msg="msg" />
 </template>

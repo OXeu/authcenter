@@ -9,15 +9,25 @@ const props = defineProps<{ data: PageData; page: PageContext }>()
 const { msg } = props.page
 const authorization = props.data.authorization!
 const busy = ref(false)
+const brandIcon = {
+  src: '/static/brand/icon-32.webp',
+  srcset: '/static/brand/icon-64.webp 2x, /static/brand/icon-128.webp 4x',
+}
 const logo = computed(() =>
   authorization.client.dynamic
     ? ''
     : `/applications/${encodeURIComponent(authorization.client.id)}/logo`,
 )
 const scopes = computed(() => authorization.scopes.map((scope) => msg(`oauth.scope.${scope}`)))
+const accountLabel = computed(() => {
+  const me = props.data.me
+  if (!me) return ''
+  if (me.name && me.email && me.name !== me.email) return `${me.name} (${me.email})`
+  return me.email || me.name
+})
 const details = computed(() => [
-  { label: msg('oauth.account'), value: props.data.me?.email ?? '' },
-  { label: msg('oauth.callback'), value: authorization.redirect_uri },
+  { label: msg('oauth.account'), value: accountLabel.value, mono: false },
+  { label: msg('oauth.callback'), value: authorization.redirect_uri, mono: true },
 ])
 async function decide(approve: boolean) {
   if (busy.value) return
@@ -38,6 +48,9 @@ async function decide(approve: boolean) {
 </script>
 <template>
   <ConsentCard
+    :eyebrow="msg('oauth.consent')"
+    :brand-logo-src="brandIcon.src"
+    :brand-logo-srcset="brandIcon.srcset"
     :title="authorization.client.name"
     :subtitle="authorization.client.homepage"
     :description="msg('oauth.requestAccess')"

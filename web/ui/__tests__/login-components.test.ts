@@ -35,11 +35,8 @@ it('keeps password and verification inputs in the shared dialog until both facto
     .mockResolvedValueOnce(reply({ methods: ['totp', 'email'] }))
     .mockResolvedValueOnce(reply({ redirect: '/oauth/authorize?request=resume' }))
   const wrapper = mount(LoginPanel, { props: { data, page: createPage(data) } })
-  expect(wrapper.get('a').attributes('href')).toBe('/auth/login')
-  await wrapper
-    .findAll('button')
-    .find((button) => button.text() === 'Password login')!
-    .trigger('click')
+  await wrapper.get('.auth-actions button').trigger('click')
+  expect(wrapper.find('.auth-card dialog').exists()).toBe(false)
   await wrapper.get('dialog input[type="email"]').setValue('alice@example.com')
   await wrapper.get('dialog input[type="password"]').setValue('correct horse battery')
   await wrapper.get('dialog form').trigger('submit')
@@ -127,9 +124,8 @@ it('submits consent once and follows the validated server callback', async () =>
     },
   }
   const wrapper = mount(ConsentPage, { props: { data: consent, page: createPage(consent) } })
-  const approve = wrapper.findAll('button')[1]
-  await approve.trigger('click')
-  await approve.trigger('click')
+  const approve = wrapper.get('.auth-actions .btn-primary')
+  await Promise.all([approve.trigger('click'), approve.trigger('click')])
   expect(fetch).toHaveBeenCalledTimes(1)
   expect(approve.attributes('disabled')).toBeDefined()
   finish(reply({ redirect: 'https://app.example/callback?code=code' }))
@@ -164,9 +160,12 @@ it.each([
     },
   }
   const wrapper = mount(ConsentPage, { props: { data: consent, page: createPage(consent) } })
-  expect(wrapper.text()).toContain(callback)
-  expect(wrapper.find('img').exists()).toBe(false)
-  const button = wrapper.findAll('button')[approve ? 1 : 0]!
+  expect(wrapper.get('.consent-meta-mono').text()).toBe(callback)
+  expect(wrapper.get('.consent-fallback').text()).toBe('C')
+  expect(wrapper.find('.consent-logo').exists()).toBe(false)
+  const button = wrapper.get(
+    approve ? '.auth-actions .btn-primary' : '.auth-actions .btn-secondary',
+  )
   await button.trigger('click')
   await flushPromises()
   expect(fetch).toHaveBeenCalledWith(
@@ -179,54 +178,102 @@ it.each([
   wrapper.unmount()
 })
 
-it('renders one centered auth card with a single primary action and secondary login choices', () => {
+it('renders one branded auth card with OAuth, password and registration actions', async () => {
   const wrapper = mount(LoginPanel, { props: { data, page: createPage(data) } })
   expect(wrapper.findAll('.auth-card')).toHaveLength(1)
+  const brand = wrapper.get('.auth-brand')
+  expect(brand.text()).toBe('AuthCenter')
+  expect(brand.get('img').attributes('src')).toBe('/static/brand/icon-32.webp')
   expect(wrapper.findAll('.auth-actions')).toHaveLength(1)
-  expect(wrapper.findAll('.auth-card h2')).toHaveLength(1)
+  expect(wrapper.get('.auth-card h2').text()).toBe('Sign in')
+  expect(wrapper.get('.auth-subtitle').text()).toBe(
+    'Sign in to manage applications, authorizations and account security.',
+  )
   expect(wrapper.get('.auth-divider').text()).toBe('or')
   const link = wrapper.get('.auth-actions a')
   expect(link.attributes('href')).toBe('/auth/login')
   expect(link.classes()).toContain('btn-primary')
-  expect(link.classes()).toContain('btn-lg')
-  const buttons = wrapper.findAll('.auth-actions button')
-  expect(buttons.map((button) => button.text())).toEqual(['Password login', 'Create account'])
+  expect(link.classes()).toContain('btn-normal')
+  expect(link.classes()).not.toContain('btn-lg')
+  expect(wrapper.findAll('.auth-actions button')).toHaveLength(1)
+  const password = wrapper.get('.auth-actions button')
+  expect(password.text()).toBe('Password login')
+  expect(password.classes()).toContain('btn-secondary')
+  expect(password.classes()).toContain('btn-normal')
+  const footer = wrapper.get('.auth-foot')
+  expect(footer.get('.auth-foot-text').text()).toBe('No account yet?')
+  const register = footer.get('button')
+  expect(register.text()).toBe('Create account')
+  expect(register.classes()).toContain('btn-ghost')
+  expect(register.classes()).toContain('btn-sm')
+  await register.trigger('click')
+  expect(wrapper.get('dialog h2').text()).toBe('Create account')
+  expect(wrapper.find('.auth-foot dialog').exists()).toBe(false)
   wrapper.unmount()
 })
 
-it('omits the divider and register action when only one login method is available', () => {
-  const localOnly = { ...data, oauthEnabled: false, registration: false } as PageData
+it('omits the registration footer when local login is disabled', () => {
+  const oauthOnly = { ...data, localLogin: false, registration: true, emailLogin: true }
+  const wrapper = mount(LoginPanel, { props: { data: oauthOnly, page: createPage(oauthOnly) } })
+  expect(wrapper.find('.auth-foot').exists()).toBe(false)
+  expect(wrapper.findAll('button').map((button) => button.text())).not.toContain('Create account')
+  wrapper.unmount()
+})
+
+it('promotes password login and omits the divider and footer on a local-only instance', async () => {
+  const localOnly = { ...data, oauthEnabled: false, registration: false }
   const wrapper = mount(LoginPanel, { props: { data: localOnly, page: createPage(localOnly) } })
   expect(wrapper.find('.auth-divider').exists()).toBe(false)
-  expect(wrapper.findAll('.auth-actions button')).toHaveLength(1)
+  expect(wrapper.find('.auth-foot').exists()).toBe(false)
   expect(wrapper.find('.auth-actions a').exists()).toBe(false)
+  const password = wrapper.get('.auth-actions button')
+  expect(password.text()).toBe('Password login')
+  expect(password.classes()).toContain('btn-primary')
+  await password.trigger('click')
+  expect(wrapper.get('dialog h2').text()).toBe('Password login')
+  expect(wrapper.find('.auth-foot').exists()).toBe(false)
   wrapper.unmount()
 })
 
-it('lays consent actions side by side with the safe choice first', () => {
+it('shows consent context and lays actions side by side with Decline first', () => {
   const consent: PageData = {
     ...data,
     page: 'consent',
+    me: { id: 1, name: 'Alice', email: 'alice@example.com', role: 'user' },
     authorization: {
       id: 'request',
       client: {
         id: 'app',
         name: 'Example',
-        homepage: '',
+        homepage: 'https://app.example',
         public: false,
         dynamic: false,
         redirect_uris: [],
         scopes: [],
       },
-      scopes: ['profile'],
+      scopes: ['profile', 'email'],
       redirect_uri: 'https://app.example/callback',
     },
   }
   const wrapper = mount(ConsentPage, { props: { data: consent, page: createPage(consent) } })
-  const actions = wrapper.get('.auth-actions')
-  expect(actions.classes()).toContain('auth-actions-row')
-  expect(actions.findAll('button').map((button) => button.text())).toEqual(['Decline', 'Authorize'])
-  expect(wrapper.text()).toContain('Callback URL')
-  expect(wrapper.text()).not.toContain('one per line')
+  const card = wrapper.get('.consent-card')
+  const eyebrow = card.get('.consent-eyebrow')
+  expect(eyebrow.text()).toBe('Authorize application')
+  expect(eyebrow.get('img').attributes('src')).toBe('/static/brand/icon-32.webp')
+  expect(card.text()).toContain('Example')
+  expect(card.get('.consent-origin').text()).toBe('https://app.example')
+  expect(card.text()).toContain('Your name and avatar')
+  expect(card.text()).toContain('Your email address')
+  expect(card.text()).toContain('Signed in as')
+  expect(card.get('.consent-meta-value').text()).toBe('Alice (alice@example.com)')
+  expect(card.text()).toContain('Callback URL')
+  expect(card.findAll('.consent-meta-mono').map((value) => value.text())).toEqual([
+    'https://app.example/callback',
+  ])
+  const actions = card.get('.auth-actions.auth-actions-row')
+  const buttons = actions.findAll('button')
+  expect(buttons.map((button) => button.text())).toEqual(['Decline', 'Authorize'])
+  expect(buttons[0]?.classes()).toEqual(expect.arrayContaining(['btn-secondary', 'btn-normal']))
+  expect(buttons[1]?.classes()).toEqual(expect.arrayContaining(['btn-primary', 'btn-normal']))
   wrapper.unmount()
 })
