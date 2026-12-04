@@ -126,11 +126,12 @@ async function upload(event: Event, key: string) {
             v-else-if="field.file"
             :id="`${formId}-${field.key}`"
             type="file"
-            accept="image/png,image/jpeg"
+            accept="image/png,image/jpeg,image/webp,image/svg+xml"
             class="input"
             :required="field.required"
             :disabled="form.busy"
             @change="upload($event, field.key)"
+            @cancel.stop
           />
           <input
             v-else
