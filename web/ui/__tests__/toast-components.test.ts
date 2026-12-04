@@ -1,20 +1,15 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import { afterEach, beforeEach, expect, it } from 'vite-plus/test'
 import { flushPromises, mount } from '@vue/test-utils'
-import { toast } from '@yusufceng1z/ding'
-import ToastViewport from '../src/ToastViewport.vue'
+import ToastViewport from '@oxeu/center-common/ui/ToastViewport.vue'
+import { useToastHost } from '@oxeu/center-common/ui/toast-host.ts'
+import { useToastNotifications } from '@oxeu/center-common/ui/toast-state.ts'
 import DialogPanel from '../src/DialogPanel.vue'
 import { createForm } from '../src/forms.ts'
 import { createPage } from '../src/page.ts'
 import type { PageData } from '../src/data.ts'
-import { useToastHost } from '@oxeu/center-common/ui/toast-host.ts'
-
-vi.mock('@yusufceng1z/ding', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@yusufceng1z/ding')>()),
-  bindToast: vi.fn(() => vi.fn()),
-}))
+import { notify } from '../src/toast.ts'
 
 beforeEach(() => {
-  toast.configure({ sound: false })
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true
   }
@@ -23,47 +18,61 @@ beforeEach(() => {
   }
 })
 afterEach(() => {
-  toast.dismiss(undefined, { immediate: true })
+  const state = useToastNotifications()
+  for (const item of state.toasts) state.dismiss(item.id)
 })
 
-it('keeps error toasts inside the modal, supports dismissal and restores the body host', async () => {
+it.each([
+  { fields: [], selector: '.dialog-panel' },
+  { fields: [{ key: 'name', label: 'common.name' }], selector: '.drawer-panel' },
+])('hosts error toasts in $selector until it closes', async ({ fields, selector }) => {
   const viewport = mount(ToastViewport)
+  const host = useToastHost()
   const page = createPage({ lang: 'en', messages: {}, csrf: '' } as PageData)
   const form = createForm(page)
-  form.show('Save', [], {}, async () => {
+  form.show('Save', fields, {}, async () => {
     throw new Error('network')
   })
   const dialog = mount(DialogPanel, { props: { form, msg: page.msg }, attachTo: document.body })
   await flushPromises()
   await form.submit()
   await flushPromises()
-  expect(useToastHost().target).toBe(dialog.get('dialog').element)
-  expect(dialog.get('.tst-desc').text()).toBe('Network error, try again.')
-  expect(dialog.find('form .tst-desc').exists()).toBe(false)
+  expect(host.target).toBe(dialog.get(selector).element)
+  expect(dialog.get('.ui-toast-description').text()).toBe('Network error, try again.')
+  expect(dialog.find('form .ui-toast-description').exists()).toBe(false)
   expect(form.open).toBe(true)
   await dialog.get('[data-toast-dismiss]').trigger('click')
-  expect(['closing', 'exit']).toContain(toast.getState().toasts[0].phase)
+  expect(dialog.find('.ui-toast').exists()).toBe(false)
+  await dialog.get('button[aria-label="Close"]').trigger('click')
+  expect(host.target).toBe('body')
+  expect(document.body.querySelector(':scope > .ui-toast-host')).not.toBeNull()
   dialog.unmount()
-  await flushPromises()
-  expect(useToastHost().target).toBe('body')
-  expect(document.body.querySelector(':scope > .tst-viewport')).not.toBeNull()
   viewport.unmount()
-  expect(document.body.querySelector('.tst-viewport')).toBeNull()
+  expect(document.body.querySelector('.ui-toast-host')).toBeNull()
 })
 
-it('dismisses toasts with Escape without cancelling the form', async () => {
+it('moves the toast host from the drawer to the credential modal and isolates Escape', async () => {
   const viewport = mount(ToastViewport)
+  const host = useToastHost()
   const page = createPage({ lang: 'en', messages: {}, csrf: '' } as PageData)
   const form = createForm(page)
-  form.show('Save', [], {}, async () => {})
+  form.show('Create', [{ key: 'name', label: 'common.name' }], {}, async () => {
+    form.token = 'credential'
+  })
   const dialog = mount(DialogPanel, { props: { form, msg: page.msg }, attachTo: document.body })
   await flushPromises()
-  toast.error('Failed')
+  expect(dialog.get<HTMLDialogElement>('.drawer-panel').element.open).toBe(true)
+  notify('success', 'Saved')
+  await form.submit()
   await flushPromises()
+  expect(dialog.find('.drawer-panel').exists()).toBe(false)
+  expect(dialog.get<HTMLDialogElement>('.dialog-panel').element.open).toBe(true)
+  expect(host.target).toBe(dialog.get('.dialog-panel').element)
   await dialog.get('[data-toast-dismiss]').trigger('keydown', { key: 'Escape' })
   expect(form.open).toBe(true)
-  expect(['closing', 'exit']).toContain(toast.getState().toasts[0].phase)
+  expect(dialog.find('.ui-toast').exists()).toBe(false)
   dialog.unmount()
   await flushPromises()
+  expect(host.target).toBe('body')
   viewport.unmount()
 })
