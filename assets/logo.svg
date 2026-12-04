@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <style>
+    .ink, .ink-soft { fill: #111115; }
+    .accent { fill: #2563eb; }
+
+    @media (prefers-color-scheme: dark) {
+      .ink, .ink-soft { fill: #f4f4f6; }
+      .accent { fill: #3b82f6; }
+    }
+  </style>
+  <path class="ink-soft" fill-opacity="0.34" d="M 9 14 V 9 A 7 7 0 0 1 23 9 V 14 H 19.4 V 9 A 3.4 3.4 0 0 0 12.6 9 V 14 Z" />
+  <rect class="ink" x="4" y="12.5" width="24" height="17.5" rx="4.5" />
+  <circle class="accent" cx="16" cy="21.25" r="3.8" />
+</svg>
