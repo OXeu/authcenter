@@ -54,6 +54,8 @@ describe('form feedback requires toasts', () => {
   it.each([
     '<dialog><p class="field">{{ form.validationError }}</p></dialog>',
     '<dialog><div class="field"><span>{{ field.error }}</span></div></dialog>',
+    '<SideDrawer><p class="field">{{ form.validationError }}</p></SideDrawer>',
+    '<ModalDialog><p class="field">{{ form.validationError }}</p></ModalDialog>',
     '<dialog><p class="field">Name is required.</p></dialog>',
     '<dialog><p>{{ form.info }}</p><code>{{ form.token }}</code></dialog>',
     '<p>{{ row.name }} {{ row.status }}</p>',
@@ -89,6 +91,6 @@ describe('form feedback requires toasts', () => {
   it('reserves feedback rendering for the shared toast viewport', () => {
     const template = '<div role="alert">{{ state.alert }}</div>'
     expect(checkTemplate(template)).toContain('inline-message')
-    expect(checkTemplate(template, 'web/ui/src/ToastViewport.vue')).toEqual([])
+    expect(checkTemplate(template, 'ui/ToastViewport.vue')).toEqual([])
   })
 })

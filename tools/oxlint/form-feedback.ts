@@ -1,4 +1,5 @@
 import { parse } from '@vue/compiler-dom'
+import { isDialog } from '@oxeu/center-common/tools/oxlint/dialog-template.ts'
 import ts from 'typescript'
 
 const feedbackWords = new Set([
@@ -81,7 +82,7 @@ export function checkFormFeedback(template: string, script = ''): string[] {
           .filter((prop: any) => prop.type === 6)
           .map((prop: any) => [prop.name, prop.value?.content ?? '']),
       )
-      dialog ||= node.tag === 'dialog'
+      dialog ||= isDialog(node)
       field ||= (attrs.class ?? '').split(/\s+/u).includes('field')
       validation =
         dialog && field && ['p', 'span', 'small', 'div', 'label', 'template'].includes(node.tag)
