@@ -40,6 +40,7 @@ type Config struct {
 	EncryptionKey     []byte
 	OIDC              *oidc.Signer      `json:"-"`
 	Source            *Manager          `json:"-"`
+	ConfigCenterURL   string            `json:"-"`
 	Values            map[string]string `json:"-"`
 }
 
@@ -61,8 +62,9 @@ func Load(ctx context.Context, lookup func(string) (string, bool)) (Config, erro
 		return Config{}, fmt.Errorf("load env file %s: %w", envFile, err)
 	}
 
+	baseURL := strings.TrimRight(lookupOr(lookup, "AC_CONFIGCENTER_URL", ""), "/")
 	client, err := configcenter.New(configcenter.Config{
-		BaseURL:       lookupOr(lookup, "AC_CONFIGCENTER_URL", ""),
+		BaseURL:       baseURL,
 		APIKey:        lookupOr(lookup, "AC_CONFIGCENTER_API_KEY", lookupOr(lookup, "AC_CONFIGCENTER_KEY", "")),
 		Environment:   lookupOr(lookup, "AC_CONFIGCENTER_ENVIRONMENT", "production"),
 		RevealSecrets: true,
@@ -74,7 +76,12 @@ func Load(ctx context.Context, lookup func(string) (string, bool)) (Config, erro
 	if client.IsLocal() {
 		return Config{}, errors.New("AC_CONFIGCENTER_URL and AC_CONFIGCENTER_API_KEY are required")
 	}
-	return NewManager(client).Read(ctx)
+	cfg, err := NewManager(client).Read(ctx)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.ConfigCenterURL = baseURL
+	return cfg, nil
 }
 
 func fromSnapshot(env func(string, string) string) (Config, error) {

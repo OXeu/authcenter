@@ -1,6 +1,8 @@
 package server
 
 import (
+	"cmp"
+	"html"
 	"html/template"
 	"net/http"
 	"strings"
@@ -17,8 +19,7 @@ func (s *Server) mountDocs(r *gin.Engine) {
 
 func (s *Server) serveDocs(c *gin.Context) {
 	name := strings.TrimPrefix(c.Param("page"), "/")
-	raw := strings.HasSuffix(name, ".md")
-	name = strings.TrimSuffix(name, ".md")
+	name, raw := strings.CutSuffix(name, ".md")
 	if name == "" {
 		name = "index"
 	}
@@ -28,13 +29,14 @@ func (s *Server) serveDocs(c *gin.Context) {
 		c.Status(http.StatusNotFound)
 		return
 	}
-	source, err := authcenter.Documentation.ReadFile("docs/" + name + ".md")
-	if err != nil {
-		c.Status(http.StatusInternalServerError)
-		return
-	}
 	if raw {
-		c.Data(http.StatusOK, "text/markdown; charset=utf-8", source)
+		source, err := authcenter.Documentation.ReadFile("docs/" + name + ".md")
+		if err != nil {
+			c.Status(http.StatusInternalServerError)
+			return
+		}
+		body := s.docReplacements(c, false).Replace(string(source))
+		c.Data(http.StatusOK, "text/markdown; charset=utf-8", []byte(body))
 		return
 	}
 	body, err := authcenter.RenderedDocumentation.ReadFile(".tmp/docs/" + name + ".html")
@@ -44,8 +46,26 @@ func (s *Server) serveDocs(c *gin.Context) {
 	}
 	s.render(c, http.StatusOK, gin.H{
 		"Page": "docs", "Title": "nav.docs", "DocPage": name,
-		"DocumentHTML": template.HTML(body), //nolint:gosec // Only build-time rendered documentation is embedded; the Markdown renderer disables raw HTML.
+		"DocumentHTML": template.HTML(s.docReplacements(c, true).Replace(string(body))), //nolint:gosec // Raw Markdown HTML is disabled, and all replacements are HTML-escaped.
 	})
+}
+
+func (s *Server) docReplacements(c *gin.Context, rendered bool) *strings.Replacer {
+	publicURL := strings.TrimRight(s.cfg.PublicURL, "/")
+	if publicURL == "" {
+		scheme := "http"
+		if c.Request.TLS != nil {
+			scheme = "https"
+		}
+		publicURL = scheme + "://" + c.Request.Host
+	}
+	const configPlaceholder = "https://config.example.com"
+	configURL := cmp.Or(s.cfg.ConfigCenterURL, configPlaceholder)
+	if rendered {
+		publicURL = html.EscapeString(publicURL)
+		configURL = html.EscapeString(configURL)
+	}
+	return strings.NewReplacer("https://auth.example", publicURL, configPlaceholder, configURL)
 }
 
 func serveDocStyles(c *gin.Context) {

@@ -4,7 +4,7 @@
 
 ## 快速开始
 
-在 Cursor 等客户端添加 `https://auth.example/mcp`，用你的实例地址替换域名，然后在客户端点“认证”。客户端会自动发现 OAuth 端点并注册。登录并确认授权后，试用 `list_clients`。
+在 Cursor 等客户端添加 `https://auth.example/mcp`，然后在客户端点“认证”。客户端会自动发现 OAuth 端点并注册。登录并确认授权后，试用 `list_clients`。
 
 如果已拿到绑定该 MCP 地址的 access token，可用下面的请求查看工具。正式客户端先调用 `initialize` 协商版本，后续使用协商出的版本头。
 

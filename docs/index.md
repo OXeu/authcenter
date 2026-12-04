@@ -4,7 +4,7 @@ AuthCenter 负责登录和授权。业务应用用 OAuth 2.0 获取用户同意�
 
 ## 快速开始
 
-将地址改成你的 AuthCenter 实例，查看可用的 OAuth 端点。此请求无需登录。
+用下面的命令查看当前 AuthCenter 实例的 OAuth 端点。此请求无需登录。
 
 ```sh
 AUTH_URL=https://auth.example

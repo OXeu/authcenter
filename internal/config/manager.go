@@ -166,6 +166,7 @@ func (c Config) Live(previous Config) (live Config, restart []string) {
 		}
 	}
 	c.Addr, c.DatabaseDriver, c.DatabaseDSN, c.Bootstrap, c.EncryptionKey = previous.Addr, previous.DatabaseDriver, previous.DatabaseDSN, previous.Bootstrap, previous.EncryptionKey
+	c.ConfigCenterURL = previous.ConfigCenterURL
 	if c.LocalLogin && len(c.EncryptionKey) != 32 {
 		c.LocalLogin = previous.LocalLogin
 		c.Values["AC_LOCAL_LOGIN"] = previous.Values["AC_LOCAL_LOGIN"]

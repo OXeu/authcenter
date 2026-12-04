@@ -4,7 +4,7 @@
 
 ## 快速开始
 
-登录后在“API 密钥”创建带 `clients:write` 权限的 Key。替换地址和 Key，即可注册一个机密客户端。
+登录后在“API 密钥”创建带 `clients:write` 权限的 Key。将它填入 `AC_API_KEY`，再运行下面的命令注册一个机密客户端。
 
 ```sh
 AUTH_URL=https://auth.example
