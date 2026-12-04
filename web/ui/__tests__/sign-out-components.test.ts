@@ -51,9 +51,7 @@ function header(lang = 'en') {
       data: { ...data, lang },
       msg: createCopy(lang).msg,
       title: 'Documentation',
-      subtitle: '',
       theme: 'light',
-      headerOnly: true,
     },
     attachTo: document.body,
   })
@@ -79,7 +77,10 @@ describe('sign-out confirmation', () => {
     await requestSignOut(wrapper)
     const dialog = wrapper.get('dialog')
     expect(dialog.element.open).toBe(true)
-    expect(dialog.attributes('aria-label')).toBe(title)
+    expect(dialog.classes()).toContain('dialog-panel')
+    const heading = dialog.get('h2')
+    expect(dialog.attributes('aria-labelledby')).toBe(heading.attributes('id'))
+    expect(heading.text()).toBe(title)
     expect(dialog.get('button[type="submit"]').classes()).toContain('btn-danger')
     expect(fetch).not.toHaveBeenCalled()
     await dialog.get('button[type="button"]').trigger('click')

@@ -66,11 +66,12 @@ it('creates scoped keys in the shared dialog and displays tokens only once', asy
       headers: expect.objectContaining({ 'X-CSRF-Token': 'csrf' }),
     }),
   )
+  expect(wrapper.get('dialog').classes()).toContain('dialog-panel')
   expect(wrapper.get('dialog').text()).toContain('ac_one-time-secret')
   expect(wrapper.get('table').text()).not.toContain('ac_one-time-secret')
   await wrapper
     .findAll('button')
-    .find((button) => button.text() === 'Cancel')!
+    .find((button) => button.text() === 'Close')!
     .trigger('click')
   expect(wrapper.find('dialog').exists()).toBe(false)
   expect(wrapper.text()).not.toContain('ac_one-time-secret')

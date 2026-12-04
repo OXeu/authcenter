@@ -113,6 +113,7 @@ it('allows authenticator enrollment without a local password', async () => {
   await wrapper.get('form').trigger('submit')
   await flushPromises()
   expect(wrapper.get('dialog').text()).toContain('SECRET')
+  expect(wrapper.get('dialog').classes()).toContain('dialog-panel')
   expect(wrapper.get('dialog img').attributes('src')).toBe('data:image/png;base64,cXI=')
   await wrapper
     .findAll('button')
@@ -157,6 +158,7 @@ it('adds another authenticator and removes only the selected device after confir
     .find((button) => button.text() === 'Remove device')!
     .trigger('click')
   expect(fetch).toHaveBeenCalledTimes(1)
+  expect(wrapper.get('dialog').classes()).toContain('dialog-panel')
   expect(wrapper.get('dialog').text()).toContain('Tablet')
   await wrapper.get('dialog input').setValue('123456')
   vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 204 }))

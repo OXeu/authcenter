@@ -78,6 +78,9 @@ describe('Vue pages', () => {
     await flushPromises()
     await vi.dynamicImportSettled()
     await flushPromises()
+    expect(wrapper.get('dialog').classes()).toContain('drawer-panel')
+    const submit = wrapper.get<HTMLButtonElement>('.drawer-footer button[type=submit]')
+    expect(submit.element.form).toBe(wrapper.get('.drawer-content form').element)
     expect(wrapper.get('dialog').element.open).toBe(true)
     expect(wrapper.findAll('dialog input')).toHaveLength(3)
     expect(wrapper.findAll('main input:not(dialog input)')).toHaveLength(0)
@@ -160,7 +163,7 @@ describe('Vue pages', () => {
     await flushPromises()
     expect(wrapper.findAll('button').some((b) => b.text() === 'Create')).toBe(true)
     expect(wrapper.find('a[href="/users"]').exists()).toBe(false)
-    await wrapper.get('button[aria-controls]').trigger('click')
+    await wrapper.get('.workspace-utilities button[aria-controls]').trigger('click')
     expect(wrapper.find('a[href="/language?lang=zh-CN"]').exists()).toBe(true)
     wrapper.unmount()
   })
@@ -172,6 +175,9 @@ describe('Vue pages', () => {
     await flushPromises()
     expect(notify).toHaveBeenCalledWith('info', 'OAuth is not configured on this server.')
     expect(wrapper.find('a[href="/auth/login"]').exists()).toBe(false)
+    expect(wrapper.get('.workspace-shell').attributes('data-mode')).toBe('auth')
+    expect(wrapper.find('main .auth-card').exists()).toBe(true)
+    expect(wrapper.find('.workspace-auth-utilities').exists()).toBe(true)
     wrapper.unmount()
   })
   it('switches page, dialog and toast themes from the header and restores the choice', async () => {
@@ -236,8 +242,8 @@ describe('Vue pages', () => {
     await vi.dynamicImportSettled()
     await flushPromises()
     expect(wrapper.find('a[href="/account"]').exists()).toBe(false)
-    expect(wrapper.find('a[href="/users"]').exists()).toBe(false)
-    await wrapper.get('header .dropdown:last-child button').trigger('click')
+    expect(wrapper.find('nav a[href="/users"]').exists()).toBe(role === 'admin')
+    await wrapper.get('.workspace-account button').trigger('click')
     const menu = wrapper.get('.dropdown-content')
     expect(menu.find(`.role-badge .${icon}`).exists()).toBe(true)
     expect(menu.find('a[href="/account"]').exists()).toBe(true)
@@ -296,6 +302,7 @@ describe('Vue pages', () => {
     expect(fetch).not.toHaveBeenCalled()
     expect(notify).not.toHaveBeenCalled()
     expect(wrapper.attributes('data-theme')).toBe('dark')
+    expect(wrapper.get('.workspace-shell').attributes('data-mode')).toBe('docs')
     expect(wrapper.get('header img').attributes('src')).toBe('/static/brand/icon-32.webp')
     expect(wrapper.get('a[href="/docs/api"]').attributes('aria-current')).toBe('page')
     expect(wrapper.find('a[href="/docs/api.md"]').exists()).toBe(true)
@@ -307,6 +314,21 @@ describe('Vue pages', () => {
     expect(localStorage.getItem('ac_theme')).toBe('light')
     wrapper.unmount()
   })
+  it('marks the active sidebar link and restores the localized collapse preference', async () => {
+    const props = { data: { ...data, page: 'users' as const, lang: 'zh-CN' } }
+    const wrapper = mount(App, { props })
+    expect(wrapper.get('.workspace-shell').attributes('data-mode')).toBe('workspace')
+    expect(wrapper.get('nav [aria-current="page"]').attributes('href')).toBe('/users')
+    expect(wrapper.get('nav a[href="/docs/"] i').classes()).toContain('ri-book-open-line')
+    await wrapper.get('button[aria-label="收起侧边栏"]').trigger('click')
+    expect(wrapper.get('.workspace-shell').attributes('data-sidebar-collapsed')).toBe('true')
+    wrapper.unmount()
+    const restored = mount(App, { props })
+    await flushPromises()
+    await restored.get('button[aria-label="展开侧边栏"]').trigger('click')
+    expect(restored.get('.workspace-shell').attributes('data-sidebar-collapsed')).toBe('false')
+    restored.unmount()
+  })
   it('keeps local file validation in the dialog without showing a submission toast', async () => {
     const page = createPage(data)
     const form = createForm(page)
@@ -317,14 +339,15 @@ describe('Vue pages', () => {
     Object.defineProperty(input.element, 'files', { value: [file] })
     vi.mocked(notify).mockClear()
     await input.trigger('change')
-    expect(wrapper.get('dialog .field:last-of-type').text()).toBe(
-      'Choose a PNG or JPEG up to 512 KiB.',
-    )
+    expect(wrapper.get('dialog form > p.field').text()).toBe('Choose a PNG or JPEG up to 512 KiB.')
     expect(form.values.logo).toBe('')
     expect(notify).not.toHaveBeenCalled()
     wrapper.unmount()
   })
-  it('blocks repeated submit and escape while saving', async () => {
+  it.each([
+    { fields: [], surface: 'modal' },
+    { fields: [{ key: 'name', label: 'common.name' }], surface: 'drawer' },
+  ])('blocks repeated submit and Escape in a busy $surface', async ({ fields }) => {
     const form = createForm(createPage(data))
     let finish!: () => void
     const action = vi.fn(
@@ -334,12 +357,17 @@ describe('Vue pages', () => {
         }),
     )
     const wrapper = mount(DialogPanel, { props: { form, msg: (id: string) => id } })
-    form.show('Save', [], {}, action)
+    form.show('Save', fields, {}, action)
     await vi.dynamicImportSettled()
     await flushPromises()
     const pending = form.submit()
     await form.submit()
-    await wrapper.get('dialog').trigger('cancel')
+    const dialog = wrapper.get('dialog')
+    const cancel = new Event('cancel', { cancelable: true })
+    dialog.element.dispatchEvent(cancel)
+    expect(cancel.defaultPrevented).toBe(true)
+    await dialog.trigger('click')
+    expect(dialog.get('button[aria-label="common.close"]').attributes('disabled')).toBeDefined()
     expect(form.open).toBe(true)
     expect(action).toHaveBeenCalledTimes(1)
     finish()

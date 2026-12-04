@@ -1,38 +1,21 @@
 <script setup lang="ts">
-import Button from '@oxeu/center-common/ui/Button.vue'
-import { onBeforeUnmount, ref, watch, nextTick, useId } from 'vue'
-import DropdownSelect from '@oxeu/center-common/ui/DropdownSelect.vue'
 import CheckboxField from '@oxeu/center-common/ui/CheckboxField.vue'
-import { useToastHost } from '@oxeu/center-common/ui/toast-host.ts'
-const toastHost = useToastHost()
+import DropdownSelect from '@oxeu/center-common/ui/DropdownSelect.vue'
+import { computed, useId } from 'vue'
+import DialogActions from './DialogActions.vue'
+import DialogSurface from './DialogSurface.vue'
+import type { createForm } from './forms.ts'
+import type { PageContext } from './page.ts'
+
+const props = defineProps<{ form: ReturnType<typeof createForm>; msg: PageContext['msg'] }>()
 const formId = useId()
-const props = defineProps({
-  form: { type: Object, required: true },
-  msg: { type: Function, required: true },
+const drawer = computed(() => {
+  const { danger, token, image, fields } = props.form
+  return !danger && !token && !image && fields.length > 0
 })
-const dialog = ref<HTMLDialogElement | null>(null)
-let detachToasts = () => {}
-onBeforeUnmount(() => detachToasts())
-watch(
-  () => props.form.open,
-  async (open) => {
-    await nextTick()
-    if (open && dialog.value) {
-      dialog.value.showModal()
-      detachToasts = toastHost.attach(dialog.value)
-    } else {
-      detachToasts()
-      dialog.value?.close()
-    }
-  },
-  { immediate: true },
-)
-function cancel(event: Event) {
-  if (props.form.busy) {
-    event.preventDefault()
-    return
-  }
-  props.form.open = false
+
+function close() {
+  if (!props.form.busy) props.form.open = false
 }
 async function upload(event: Event, key: string) {
   const file = (event.target as HTMLInputElement).files?.[0]
@@ -55,9 +38,17 @@ async function upload(event: Event, key: string) {
 }
 </script>
 <template>
-  <dialog ref="dialog" class="dialog-panel" :aria-label="form.title" @cancel="cancel">
-    <form class="space-y-3" @submit.prevent="form.submit">
-      <h2 class="text-base font-semibold">{{ form.title }}</h2>
+  <DialogSurface
+    role="dialog"
+    :drawer="drawer"
+    :open="form.open"
+    :title="form.title"
+    :busy="form.busy"
+    :close-label="msg('common.close')"
+    :expand-label="msg('drawer.expand')"
+    @close="close"
+  >
+    <form :id="formId" class="space-y-4" @submit.prevent="form.submit">
       <figure v-if="form.image" class="space-y-2">
         <figcaption class="field">{{ form.image.caption }}</figcaption>
         <img
@@ -68,6 +59,7 @@ async function upload(event: Event, key: string) {
           class="mx-auto h-auto max-w-full"
         />
       </figure>
+      <p v-if="form.info" class="field whitespace-pre-wrap wrap-anywhere">{{ form.info }}</p>
       <template v-if="!form.token">
         <div v-for="field in form.fields" :key="field.key" class="field">
           <label v-if="!field.multiOptions" :for="`${formId}-${field.key}`">{{
@@ -144,39 +136,23 @@ async function upload(event: Event, key: string) {
             v-else
             :id="`${formId}-${field.key}`"
             v-model="form.values[field.key]"
+            :autocomplete="field.autocomplete"
             class="input"
             :required="field.required"
             :disabled="form.busy"
           />
         </div>
       </template>
-      <p v-if="form.info" class="field whitespace-pre-wrap break-all">{{ form.info }}</p>
       <p v-if="form.token" class="field">
-        {{ msg('apps.secretOnce') }}<code class="break-all">{{ form.token }}</code>
+        {{ msg('apps.secretOnce') }}
+        <code class="rounded-md bg-muted p-3 whitespace-pre-wrap wrap-anywhere text-foreground">{{
+          form.token
+        }}</code>
       </p>
       <p v-if="form.validationError" class="field">{{ form.validationError }}</p>
-      <div class="flex flex-wrap justify-end gap-2">
-        <Button
-          v-if="form.secondaryLabel"
-          type="button"
-          :disabled="form.busy"
-          @click="form.secondary()"
-          variant="secondary"
-        >
-          {{ form.secondaryLabel }}
-        </Button>
-        <Button type="button" :disabled="form.busy" @click="form.open = false" variant="ghost">
-          {{ msg('common.cancel') }}
-        </Button>
-        <Button
-          v-if="!form.token"
-          :variant="form.danger ? 'danger' : 'primary'"
-          type="submit"
-          :disabled="form.busy"
-        >
-          {{ msg('confirm.ok') }}
-        </Button>
-      </div>
     </form>
-  </dialog>
+    <template #actions>
+      <DialogActions :form="form" :form-id="formId" :msg="msg" @close="close" />
+    </template>
+  </DialogSurface>
 </template>

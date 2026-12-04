@@ -94,50 +94,52 @@ async function refreshConfig() {
 onMounted(load)
 </script>
 <template>
-  <p class="mt-2 text-sm text-muted-foreground">{{ msg('settings.help') }}</p>
-  <div class="my-4 flex flex-wrap gap-2">
-    <Button :disabled="state.busy" @click="edit()" variant="primary">
-      {{ msg('settings.configure') }}
-    </Button>
-    <Button :disabled="state.busy" @click="refreshConfig" variant="secondary">
-      {{ msg('settings.refresh') }}
-    </Button>
-    <Button :disabled="state.busy" @click="load" variant="ghost">
-      {{ msg('common.refresh') }}
-    </Button>
-  </div>
-  <div class="table-scroll">
-    <table class="table" :aria-label="msg('title.settings')" :aria-busy="state.busy">
-      <thead>
-        <tr>
-          <th scope="col">{{ msg('settings.key') }}</th>
-          <th scope="col">{{ msg('settings.value') }}</th>
-          <th scope="col">{{ msg('settings.applies') }}</th>
-          <th scope="col">{{ msg('settings.state') }}</th>
-          <th scope="col">{{ msg('common.actions') }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="item in state.items" :key="item.key">
-          <td :data-label="msg('settings.key')">
-            <p>{{ label(item) }}</p>
-            <code class="text-xs">{{ item.key }}</code>
-          </td>
-          <td class="break-all" :data-label="msg('settings.value')">{{ value(item) }}</td>
-          <td :data-label="msg('settings.applies')">
-            {{ msg(item.restart ? 'settings.restart' : 'settings.live') }}
-          </td>
-          <td :data-label="msg('settings.state')">
-            {{ msg(item.pending ? 'settings.pending' : 'settings.active') }}
-          </td>
-          <td :data-label="msg('common.actions')">
-            <Button :disabled="state.busy" @click="edit(item)" variant="ghost">
-              {{ msg('common.edit') }}
-            </Button>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+  <section class="card space-y-4">
+    <p class="text-sm text-muted-foreground">{{ msg('settings.help') }}</p>
+    <div class="flex flex-wrap items-center gap-2">
+      <Button :disabled="state.busy" @click="edit()" variant="primary">
+        {{ msg('settings.configure') }}
+      </Button>
+      <Button :disabled="state.busy" @click="refreshConfig" variant="secondary">
+        {{ msg('settings.refresh') }}
+      </Button>
+      <Button :disabled="state.busy" @click="load" variant="ghost">
+        {{ msg('common.refresh') }}
+      </Button>
+    </div>
+    <div class="table-scroll">
+      <table class="table" :aria-label="msg('title.settings')" :aria-busy="state.busy">
+        <thead>
+          <tr>
+            <th scope="col">{{ msg('settings.key') }}</th>
+            <th scope="col">{{ msg('settings.value') }}</th>
+            <th scope="col">{{ msg('settings.applies') }}</th>
+            <th scope="col">{{ msg('settings.state') }}</th>
+            <th scope="col">{{ msg('common.actions') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="item in state.items" :key="item.key">
+            <td :data-label="msg('settings.key')">
+              <p>{{ label(item) }}</p>
+              <code class="text-xs">{{ item.key }}</code>
+            </td>
+            <td class="break-all" :data-label="msg('settings.value')">{{ value(item) }}</td>
+            <td :data-label="msg('settings.applies')">
+              {{ msg(item.restart ? 'settings.restart' : 'settings.live') }}
+            </td>
+            <td :data-label="msg('settings.state')">
+              {{ msg(item.pending ? 'settings.pending' : 'settings.active') }}
+            </td>
+            <td :data-label="msg('common.actions')">
+              <Button :disabled="state.busy" @click="edit(item)" variant="ghost">
+                {{ msg('common.edit') }}
+              </Button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
   <DialogPanel v-if="form.open" :form="form" :msg="msg" />
 </template>

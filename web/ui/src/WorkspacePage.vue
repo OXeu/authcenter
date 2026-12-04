@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import Button from '@oxeu/center-common/ui/Button.vue'
+import ModalDialog from '@oxeu/center-common/ui/ModalDialog.vue'
 import DropdownMenu from '@oxeu/center-common/ui/DropdownMenu.vue'
 import { computed, onMounted } from 'vue'
 import DangerActions from './DangerActions.vue'
@@ -65,114 +66,128 @@ function canEdit(row: Record<string, any>) {
 function canManageSecrets(row: Record<string, any>) {
   return clients.value && !row.public && !row.dynamic
 }
+const secretsTitle = computed(() => `${msg('apps.secrets')}: ${state.secretsOf?.name ?? ''}`)
 onMounted(refresh)
 </script>
 <template>
-  <p v-if="applications" class="mt-2 text-sm text-muted-foreground">
-    {{ msg('apps.description') }}
-  </p>
-  <div class="my-4 flex flex-wrap gap-2">
-    <template v-if="applications">
-      <Button
-        :data-active="clients"
-        :disabled="state.busy"
-        @click="select('clients')"
-        variant="ghost"
-        size="sm"
-      >
-        {{ msg('apps.clients') }}
-      </Button>
-      <Button
-        :data-active="!clients"
-        :disabled="state.busy"
-        @click="select('grants')"
-        variant="ghost"
-        size="sm"
-      >
-        {{ msg('apps.grants') }}
-      </Button>
-    </template>
-    <Button :disabled="state.busy" @click="refresh" variant="secondary">
-      {{ msg('common.refresh') }}
-    </Button>
-    <Button v-if="clients" :disabled="state.busy" @click="edit()" variant="primary">
-      {{ msg('common.create') }}
-    </Button>
-  </div>
-  <div class="table-scroll">
-    <table class="table" :aria-label="title" :aria-busy="state.busy">
-      <thead>
-        <tr>
-          <th v-for="column in columns" :key="column" scope="col">{{ msg(labels[column]) }}</th>
-          <th scope="col">{{ msg('common.actions') }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="row in state.rows" :key="row.id">
-          <td v-for="column in columns" :key="column" :data-label="msg(labels[column])">
-            <img
-              v-if="showLogo(row, column)"
-              :src="logo(row)"
-              alt=""
-              width="32"
-              height="32"
-              class="mb-2 rounded-sm"
-            />
-            <span class="whitespace-pre-wrap break-all">{{ cell(row, column) }}</span>
-          </td>
-          <td :data-label="msg('common.actions')">
-            <DropdownMenu v-if="choiceEditor" :disabled="state.busy" :label="msg('common.edit')">
-              <Button
-                v-for="choice in editChoices(row)"
-                :key="choice.value"
-                :aria-pressed="choice.selected"
-                :data-active="choice.selected"
-                :disabled="state.busy"
-                @click="choose(row, choice.value)"
-                variant="ghost"
-                block
-                align="start"
-              >
-                {{ choice.label }}
-              </Button>
-            </DropdownMenu>
-            <Button
-              v-else-if="canEdit(row)"
-              :disabled="state.busy"
-              @click="edit(row)"
-              variant="ghost"
-            >
-              {{ msg('common.edit') }}
-            </Button>
-            <Button
-              v-if="canManageSecrets(row)"
-              :disabled="state.busy"
-              @click="manageSecrets(row)"
-              variant="ghost"
-            >
-              {{ msg('apps.secrets') }}
-            </Button>
-            <DangerActions
-              :actions="actionsFor(row)"
-              :label="msg('common.more')"
-              :disabled="state.busy"
-            />
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-  <p v-if="!state.busy && !state.rows.length" class="mt-4 text-sm text-muted-foreground">
-    {{ msg('apps.empty') }}
-  </p>
-  <dialog
+  <section class="card space-y-4">
+    <p v-if="applications" class="text-sm text-muted-foreground">
+      {{ msg('apps.description') }}
+    </p>
+    <div class="flex flex-wrap items-center gap-2">
+      <template v-if="applications">
+        <Button
+          :data-active="clients"
+          :aria-pressed="clients"
+          :disabled="state.busy"
+          @click="select('clients')"
+          variant="ghost"
+          size="sm"
+        >
+          {{ msg('apps.clients') }}
+        </Button>
+        <Button
+          :data-active="!clients"
+          :aria-pressed="!clients"
+          :disabled="state.busy"
+          @click="select('grants')"
+          variant="ghost"
+          size="sm"
+        >
+          {{ msg('apps.grants') }}
+        </Button>
+      </template>
+      <div class="ml-auto flex flex-wrap gap-2">
+        <Button :disabled="state.busy" @click="refresh" variant="secondary">
+          {{ msg('common.refresh') }}
+        </Button>
+        <Button v-if="clients" :disabled="state.busy" @click="edit()" variant="primary">
+          {{ msg('common.create') }}
+        </Button>
+      </div>
+    </div>
+    <div class="table-scroll">
+      <table class="table" :aria-label="title" :aria-busy="state.busy">
+        <thead>
+          <tr>
+            <th v-for="column in columns" :key="column" scope="col">{{ msg(labels[column]) }}</th>
+            <th scope="col">{{ msg('common.actions') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in state.rows" :key="row.id">
+            <td v-for="column in columns" :key="column" :data-label="msg(labels[column])">
+              <img
+                v-if="showLogo(row, column)"
+                :src="logo(row)"
+                alt=""
+                width="32"
+                height="32"
+                class="mb-2 rounded-sm"
+              />
+              <span class="whitespace-pre-wrap break-all">{{ cell(row, column) }}</span>
+            </td>
+            <td :data-label="msg('common.actions')">
+              <div class="flex flex-wrap items-center gap-1">
+                <DropdownMenu
+                  v-if="choiceEditor"
+                  :disabled="state.busy"
+                  :label="msg('common.edit')"
+                >
+                  <Button
+                    v-for="choice in editChoices(row)"
+                    :key="choice.value"
+                    :aria-pressed="choice.selected"
+                    :data-active="choice.selected"
+                    :disabled="state.busy"
+                    @click="choose(row, choice.value)"
+                    variant="ghost"
+                    block
+                    align="start"
+                  >
+                    {{ choice.label }}
+                  </Button>
+                </DropdownMenu>
+                <Button
+                  v-else-if="canEdit(row)"
+                  :disabled="state.busy"
+                  @click="edit(row)"
+                  variant="ghost"
+                >
+                  {{ msg('common.edit') }}
+                </Button>
+                <Button
+                  v-if="canManageSecrets(row)"
+                  :disabled="state.busy"
+                  @click="manageSecrets(row)"
+                  variant="ghost"
+                >
+                  {{ msg('apps.secrets') }}
+                </Button>
+                <DangerActions
+                  :actions="actionsFor(row)"
+                  :label="msg('common.more')"
+                  :disabled="state.busy"
+                />
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p v-if="!state.busy && !state.rows.length" class="px-3 py-2 text-sm text-muted-foreground">
+      {{ msg('apps.empty') }}
+    </p>
+  </section>
+  <ModalDialog
     v-if="state.secretsOf"
-    class="dialog-panel"
-    :aria-label="msg('apps.secrets')"
-    @cancel="closeSecrets"
+    open
+    :title="secretsTitle"
+    :busy="state.busy"
+    :close-label="msg('common.close')"
+    @close="closeSecrets"
   >
     <div class="space-y-3">
-      <h2 class="text-base font-semibold">{{ msg('apps.secrets') }}: {{ state.secretsOf.name }}</h2>
       <table class="table" :aria-label="msg('apps.secrets')" :aria-busy="state.busy">
         <thead>
           <tr>
@@ -206,6 +221,6 @@ onMounted(refresh)
         </Button>
       </div>
     </div>
-  </dialog>
+  </ModalDialog>
   <DialogPanel v-if="form.open" :form="form" :msg="msg" />
 </template>
