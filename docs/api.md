@@ -1,153 +1,186 @@
 # OAuth 与管理 API
 
-## 应用注册
+用管理 API 注册应用和管理账号，用 OAuth 端点授权、换取令牌和读取用户资料。两组接口使用各自的凭据。
 
-登录 `/applications`，创建应用，填写名称、主页、多个回调 URL（每行一个）和 Logo。Logo 支持 PNG/JPEG，最大 512 KiB、1024 × 1024 像素。主页可以使用 HTTPS，也可以使用本机回环地址或局域网私有 IP 的 HTTP 地址。回调 URI 不做格式、协议、域名或路径校验，按客户端提交的原值保存。
+## 快速开始
 
-机密应用保存创建时返回的 `client_secret`，之后可以再新建更多密钥。公开客户端没有密钥，只能通过 PKCE 兑换授权码。创建后可以编辑名称、主页、Logo 和回调列表。
-
-## 授权
-
-```http
-GET /oauth/authorize?client_id=CLIENT_ID&redirect_uri=https%3A%2F%2Fapp.example%2Fcallback&scope=profile%20email%20offline_access&state=RANDOM_STATE&response_type=code
-```
-
-`response_type` 可省略，默认 `code`。`redirect_uri` 可省略，使用第一个已登记回调；传入时必须与某个已登记地址完整匹配。`scope` 默认 `profile email`。`state` 原样返回，业务应用应生成随机值并核对，以防登录请求伪造。未登录用户在完成登录后自动继续原授权请求。
-
-- `profile`：姓名和头像。
-- `email`：用户选择的主邮箱及验证状态。
-- `offline_access`：签发刷新令牌，允许持续访问。
-
-不含 `openid` 的普通 OAuth 请求无需 `nonce`，也不返回 `id_token`。配置签名密钥后可使用 [OpenID Connect](oidc.md)，请求 `openid profile email` 并验证 ID Token 的签名、issuer、audience 和 nonce。机密客户端 PKCE 可选；提供 challenge 时必须完成验证。公开客户端必须附带 `code_challenge` 和 `code_challenge_method=S256`。challenge 为 `BASE64URL(SHA256(code_verifier))`，verifier 为 43–128 个合法字符。
-
-用户明确允许后回调附带 `code` 和原始 `state`；拒绝则附带 `error=access_denied`。无效客户端或未登记的回调直接返回 HTTP 400，不跳转。
-
-## 兑换和刷新
+登录后在“API 密钥”创建带 `clients:write` 权限的 Key。替换地址和 Key，即可注册一个机密客户端。
 
 ```sh
-curl https://auth.example/oauth/token \
+AUTH_URL=https://auth.example
+AC_API_KEY=ac_YOUR_API_KEY
+curl -fsS "$AUTH_URL/api/v1/clients" \
+  -H "Authorization: Bearer $AC_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"示例应用","redirect_uris":["https://app.example/callback"]}'
+```
+
+HTTP 201 响应示例。请保存 `client.id` 和仅返回一次的 `client_secret`。
+
+```json
+{
+  "client": {
+    "id": "CLIENT_ID",
+    "name": "示例应用",
+    "owner_id": 7,
+    "homepage": "",
+    "has_logo": false,
+    "redirect_uris": ["https://app.example/callback"],
+    "public": false,
+    "scopes": ["openid", "profile", "email", "offline_access", "mcp"],
+    "disabled": false,
+    "created_at": "2026-12-04T12:00:00Z"
+  },
+  "client_secret": "CLIENT_SECRET"
+}
+```
+
+## 管理 API 认证
+
+| 调用方式    | 请求头                                                                                   |
+| ----------- | ---------------------------------------------------------------------------------------- |
+| API Key     | `Authorization: Bearer ac_…`。无需 CSRF                                                  |
+| 浏览器会话  | 携带 `ac_session` Cookie。写请求还需 `X-CSRF-Token`，取自 `GET /api/v1/me` 返回的 `csrf` |
+| JSON 请求体 | `Content-Type: application/json`                                                         |
+
+显式提供 `Authorization` 时，按该请求头认证。API Key 权限与所有者当前权限取交集。普通用户只能管理自己的应用和授权，用户管理与系统配置要求管理员身份。OAuth access token 可用于用户信息接口或 [MCP](/docs/mcp)，具体取决于获取令牌时的授权。
+
+## 应用管理
+
+| 字段            | POST 创建                                                                                            | PATCH 更新                         |
+| --------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `name`          | 必填。去掉首尾空白后须有内容，原值最多 100 字节                                                      | 可选，提供时规则相同               |
+| `redirect_uris` | 必填。含 1–20 个字符串，按原值保存                                                                   | 可选，提供时替换整个列表           |
+| `homepage`      | 可选，默认 `""`。支持 HTTPS，以及 localhost、回环地址或私有 IP 的 HTTP                               | 可选，传 `""` 清空                 |
+| `logo`          | 可选。支持 PNG 或 JPEG 的标准 Base64，也支持 `data:image/png;base64,…` 或 `data:image/jpeg;base64,…` | 可选，省略或传 `""` 时保留现有图片 |
+| `public`        | 可选，默认 `false`。设为 `true` 时使用 S256 PKCE，响应中的 `client_secret` 为 `""`                   | 创建后固定                         |
+
+Logo 解码后最多 512 KiB，宽高各不超过 1024 像素。Data URL 的类型须与图片一致。缺少 Logo 时，图片接口返回 404，界面仍会显示应用名称。
+
+PATCH 只修改提交的字段。以下请求仅改名称，返回 HTTP 200 和更新后的 `client` 对象本身。
+
+```sh
+curl -fsS -X PATCH "$AUTH_URL/api/v1/clients/CLIENT_ID" \
+  -H "Authorization: Bearer $AC_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"报表服务"}'
+```
+
+| 请求                                         | API Key 权限     | 成功响应                                       |
+| -------------------------------------------- | ---------------- | ---------------------------------------------- |
+| `GET /api/v1/clients`                        | `clients:read`   | 200，`{"clients":[]}` 或应用列表               |
+| `POST /api/v1/clients`                       | `clients:write`  | 201，应用与一次性返回的密钥                    |
+| `PATCH /api/v1/clients/:id`                  | `clients:write`  | 200，更新后的应用                              |
+| `DELETE /api/v1/clients/:id`                 | `clients:delete` | 204，应用及其令牌立即停用                      |
+| `GET /applications/:id/logo`                 | 公开             | 200，PNG 或 JPEG                               |
+| `GET /api/v1/clients/:id/secrets`            | `clients:read`   | 200，`secrets` 中每项包含 `id` 和 `created_at` |
+| `POST /api/v1/clients/:id/secrets`           | `clients:write`  | 201，应用与新密钥                              |
+| `DELETE /api/v1/clients/:id/secrets/:secret` | `clients:write`  | 204，删除一个密钥                              |
+
+机密客户端最多可同时使用 10 个密钥，且至少保留一个。更换时先创建新密钥，让应用切换后再删除旧密钥。MCP 动态注册的客户端通过 [MCP 授权流程](/docs/mcp) 管理。
+
+## 用户、授权与账号安全
+
+封禁用 `PUT /api/v1/users/:id/ban`，需要管理员身份和 `users:write` 权限。以下两种 JSON 请求体任选其一。
+
+| 字段       | 请求体示例                         | 含义                                                                |
+| ---------- | ---------------------------------- | ------------------------------------------------------------------- |
+| `duration` | `{"duration":"24h"}`               | 从服务端收到请求起封禁 24 小时。支持正数 Go 时长，如 `30m`、`1h30m` |
+| `until`    | `{"until":"2030-01-01T00:00:00Z"}` | 封禁至指定的未来 RFC 3339 时间                                      |
+
+封禁或解封成功返回 204。封禁立即撤销该用户的会话和令牌。用户到期后需重新登录。
+
+| 请求                                                                   | 作用或请求字段                                                             |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `GET /api/v1/me`                                                       | 读取名称、邮箱、头像、角色和 `csrf`                                        |
+| `GET /api/v1/users`                                                    | 管理员列出用户，含 `banned` 和 `banned_until`                              |
+| `PATCH /api/v1/users/:id`                                              | 管理员设定角色，必填 `role`，取值 `user` 或 `admin`                        |
+| `DELETE /api/v1/users/:id`                                             | 管理员删除用户及其应用                                                     |
+| `DELETE /api/v1/users/:id/ban`                                         | 管理员解封用户                                                             |
+| `GET /api/v1/grants`                                                   | 列出自己的授权                                                             |
+| `DELETE /api/v1/grants/:id`                                            | 撤销自己的授权及该授权下的令牌                                             |
+| `GET /api/v1/account/security`                                         | 读取已绑定邮箱和身份验证器                                                 |
+| `PUT /api/v1/account/password`                                         | 必填 `password`，已有密码时还需 `current_password`                         |
+| `POST /api/v1/account/email` 或 `/api/v1/account/emails`               | 必填 `email`，已有密码时还需 `password`。返回 `request`                    |
+| `POST /api/v1/account/email/verify` 或 `/api/v1/account/emails/verify` | 必填 `request` 和 `code`。单数路径将新邮箱设为主邮箱，复数路径保留原主邮箱 |
+| `PUT /api/v1/account/emails/:id/primary`                               | 设为主邮箱。已有密码时需 `password`                                        |
+| `DELETE /api/v1/account/emails/:id`                                    | 解绑附加邮箱。已有密码时需 `password`                                      |
+| `PATCH /api/v1/account/totp/:id`                                       | 重命名身份验证器。必填 `name`，去掉首尾空白后为 1–100 字节                 |
+| `DELETE /api/v1/account/totp`                                          | 必填 `code`。已有密码时需 `password`，绑定多台设备时需整数 `id`            |
+
+账号安全操作对凭据的影响见[登录与安全](/docs/security)。系统配置接口见[运行配置](/docs/configuration)。
+
+## API Key
+
+| 请求                           | 请求字段或响应                                               |
+| ------------------------------ | ------------------------------------------------------------ |
+| `GET /api/v1/key-scopes`       | 返回可授予的 `permissions`                                   |
+| `GET /api/v1/keys`             | 返回可管理的 Key 元数据                                      |
+| `POST /api/v1/keys`            | 必填 `name`、`scopes`。可选未来时间 `expires_at`，默认无期限 |
+| `PATCH /api/v1/keys/:id`       | 必填 `name`、`scopes`。空权限数组会禁用访问                  |
+| `POST /api/v1/keys/:id/rotate` | 返回 `{"token":"ac_NEW_KEY"}`，旧 Key 立即失效               |
+| `DELETE /api/v1/keys/:id`      | 撤销 Key，返回 204                                           |
+
+创建示例为 `{"name":"自动化","scopes":["clients:read","clients:write"]}`。创建响应中的 `token` 只返回一次。Key 管理需要 `keys:read` 或 `keys:write`。用 API Key 只能管理同一所有者的 Key，且目标权限和有效期须在当前 Key 的授权范围内。
+
+## OAuth 2.0
+
+注册客户端后，在浏览器打开授权地址。下面是机密客户端示例，`state` 应由应用随机生成并在回调时核对。
+
+```http
+GET /oauth/authorize?client_id=CLIENT_ID&redirect_uri=https%3A%2F%2Fapp.example%2Fcallback&response_type=code&scope=profile%20email&state=RANDOM_STATE
+```
+
+| 参数                                      | 必填或默认值                                                                               |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `client_id`                               | 必填，应用 ID                                                                              |
+| `response_type`                           | 默认 `code`                                                                                |
+| `redirect_uri`                            | 普通 OAuth 默认第一个已登记回调。显式提供时必须完整匹配                                    |
+| `scope`                                   | 默认 `profile email`，对应姓名、头像、主邮箱及验证状态。加入 `offline_access` 申请刷新令牌 |
+| `state`                                   | 可选，应用应生成并校验                                                                     |
+| `code_challenge`、`code_challenge_method` | 公开客户端必填。用 S256 从 43–128 字符的 verifier 生成 challenge                           |
+
+同意后，应用在回调收到 `code` 和原 `state`。拒绝时收到 `error=access_denied`。OIDC 和 MCP 的回调要求见各自的[身份验证](/docs/oidc)与 [MCP](/docs/mcp) 指南。
+
+```sh
+curl -fsS "$AUTH_URL/oauth/token" \
   -u 'CLIENT_ID:CLIENT_SECRET' \
   -d grant_type=authorization_code \
   -d code=AUTHORIZATION_CODE \
   --data-urlencode redirect_uri=https://app.example/callback
 ```
 
-可改用表单 `client_id`、`client_secret`；不要同时使用 Basic 与表单凭据。公开客户端只传 `client_id` 和 `code_verifier`。请求必须使用 `application/x-www-form-urlencoded`。
+换码与撤销接口接受 `application/x-www-form-urlencoded`。机密客户端可改用表单中的 `client_id` 和 `client_secret`。公开客户端换码时传表单 `client_id` 和 `code_verifier`。机密客户端发送过 challenge 时也要提交 verifier。
 
 ```json
 {
-  "access_token": "opaque-token",
+  "access_token": "ACCESS_TOKEN",
   "token_type": "Bearer",
   "expires_in": 3600,
-  "refresh_token": "opaque-refresh-token",
-  "scope": "profile email offline_access"
+  "scope": "profile email"
 }
 ```
 
-只有授权包含 `offline_access` 才返回刷新令牌。访问令牌有效期 1 小时，授权码有效期 5 分钟且只能兑换一次。
+| 操作         | 请求                                                                                      |
+| ------------ | ----------------------------------------------------------------------------------------- |
+| 读取用户信息 | `GET /oauth/userinfo` 或 `POST /oauth/userinfo`，带 `Authorization: Bearer ACCESS_TOKEN`  |
+| 刷新令牌     | `POST /oauth/token`，同样认证客户端，表单含 `grant_type=refresh_token` 和 `refresh_token` |
+| 撤销授权     | `POST /oauth/revoke`，同样认证客户端，表单含 `token`。未知令牌也返回 200                  |
+| 发现端点     | 匿名读取 `/.well-known/oauth-authorization-server`                                        |
 
-```sh
-curl https://auth.example/oauth/token \
-  -u 'CLIENT_ID:CLIENT_SECRET' \
-  -d grant_type=refresh_token \
-  -d refresh_token=REFRESH_TOKEN
-```
+`userinfo` 总是返回字符串 `sub` 和数字 `id`。按授权范围返回 `name`、`picture`、`avatar_url`、`email` 和 `email_verified`。
 
-每次刷新返回新的刷新令牌，客户端必须原子保存并串行刷新。刷新令牌族最长有效 30 天；轮换不会延长该期限。重复使用已消耗的授权码或刷新令牌会撤销所属授权。刷新不支持修改 scope。
+授权码 5 分钟有效且只能使用一次，access token 有效期为 1 小时。授予 `offline_access` 后才返回刷新令牌。刷新令牌系列最长 30 天，每次刷新都会轮换，请串行刷新并保存新值。重放已使用的授权码或刷新令牌会撤销相关授权。
 
-## 用户信息及撤销
+## 常见状态码
 
-```sh
-curl https://auth.example/oauth/userinfo -H 'Authorization: Bearer ACCESS_TOKEN'
-curl https://auth.example/oauth/revoke -u 'CLIENT_ID:CLIENT_SECRET' -d token=TOKEN
-```
+| 状态            | 含义                                                                  |
+| --------------- | --------------------------------------------------------------------- |
+| 200 / 201 / 204 | 读取或修改成功 / 创建成功 / 成功且无响应体                            |
+| 400             | 参数或请求格式有误，例如回调不匹配、封禁截止时间已过                  |
+| 401             | 缺少凭据，或 Key、客户端密钥、令牌已失效                              |
+| 403             | 缺少权限、资源属于其他人，或浏览器写入的 CSRF 校验失败                |
+| 404             | 资源不存在，或应用未设置 Logo                                         |
+| 409             | 客户端密钥达到数量限制、尝试删除最后一个密钥，或 API Key 的版本已变更 |
 
-用户信息始终包含稳定的 `sub` 和数值 `id`；按 scope 返回 `name`、`picture`、`avatar_url`、`email`。撤销接口接受访问令牌或刷新令牌并撤销整组授权；未知令牌也返回 200。令牌只在它所属的客户端下可撤销。用户也可在“我的授权”撤销访问；删除应用立即使其令牌失效。
-
-`GET /.well-known/oauth-authorization-server` 和 `GET /.well-known/openid-configuration` 提供授权、令牌、撤销和用户信息端点，以及支持的 scope、授权类型、客户端认证方法和 S256 PKCE。配置 `AC_OIDC_SIGNING_KEYS` 后，两者还声明 `openid`、RS256 和 `/oauth/jwks` 公钥端点；OpenID 文档不声明仅用于 MCP 的动态注册端点。发现端点与 JWKS 均支持匿名访问和 CORS 预检。
-
-## 管理 API
-
-管理 API 接受浏览器登录会话或 `Authorization: Bearer ac_...` API Key。浏览器写请求需要 `/api/v1/me` 返回的 `csrf` 作为 `X-CSRF-Token`；API Key 请求按独立权限检查，无需 CSRF。显式 Authorization 优先于 Cookie，错误密钥不会回退到浏览器身份。OAuth 访问令牌不能直接调用管理 API；通过 [MCP](/docs/mcp) 使用 OAuth 授权。
-
-| 方法           | 路径                                  | 作用                                                                             |
-| -------------- | ------------------------------------- | -------------------------------------------------------------------------------- |
-| GET            | `/api/v1/me`                          | 当前用户与 CSRF                                                                  |
-| GET / POST     | `/api/v1/clients`                     | 列出 / 注册应用                                                                  |
-| PATCH / DELETE | `/api/v1/clients/:id`                 | 编辑 / 删除应用                                                                  |
-| GET / POST     | `/api/v1/clients/:id/secrets`         | 列出 / 新建客户端密钥                                                            |
-| DELETE         | `/api/v1/clients/:id/secrets/:secret` | 删除一个客户端密钥                                                               |
-| GET            | `/applications/:id/logo`              | 应用 Logo                                                                        |
-| GET            | `/api/v1/grants`                      | 当前用户的授权                                                                   |
-| DELETE         | `/api/v1/grants/:id`                  | 撤销自己的授权                                                                   |
-| GET            | `/api/v1/users`                       | 管理员列出用户                                                                   |
-| PATCH          | `/api/v1/users/:id`                   | 管理员修改角色                                                                   |
-| DELETE         | `/api/v1/users/:id`                   | 管理员删除用户及其应用                                                           |
-| PUT / DELETE   | `/api/v1/users/:id/ban`               | 封禁 / 解封用户；封禁 JSON 为 `{"until":"2026-12-01T00:00:00Z"}`，时间必须在未来 |
-| GET            | `/api/v1/account/security`            | 当前账号安全状态                                                                 |
-| PUT            | `/api/v1/account/password`            | 设置密码：`current_password`、`password`                                         |
-| POST           | `/api/v1/account/email`               | 发起邮箱修改：`email`、`password`，返回 `request`                                |
-| POST           | `/api/v1/account/email/verify`        | 确认邮箱修改：`request`、`code`                                                  |
-| POST           | `/api/v1/account/emails`              | 发起附加邮箱绑定：`email`、`password`，返回 `request`                            |
-| POST           | `/api/v1/account/emails/verify`       | 验证绑定：`request`、`code`，保留当前主邮箱                                      |
-| PUT            | `/api/v1/account/emails/:id/primary`  | 选择已验证的主邮箱：`password`                                                   |
-| DELETE         | `/api/v1/account/emails/:id`          | 解绑非主邮箱：`password`                                                         |
-| PATCH          | `/api/v1/account/totp/:id`            | 重命名已绑定身份验证器：`name`，去除首尾空白后为 1–100 字节                      |
-| DELETE         | `/api/v1/account/totp`                | 移除身份验证器：设备 `id`、`password`、该设备的 `code`                           |
-| GET / PUT      | `/api/v1/settings`                    | 管理员读取脱敏配置 / 保存 `{"values":{"AC_ALLOW_REGISTRATION":"false"}}`         |
-| POST           | `/api/v1/settings/refresh`            | 管理员刷新当前实例配置，返回 `restart_required` 列表                             |
-
-账户安全接口返回 `emails`（`id`、`email`、`verified`、`primary`、`created_at`）和 `totp_devices`（`id`、`name`、`created_at`），不返回已绑定设备的密钥。原 `/account/email` 和 `/account/email/verify` 仍可绑定新邮箱并直接设为主邮箱，同时保留旧邮箱。修改邮箱绑定、切换主邮箱或移除身份验证器会撤销其他会话、API Key 和应用授权，保留发起操作的浏览器会话。
-
-创建应用 JSON：
-
-```json
-{
-  "name": "Example",
-  "homepage": "https://app.example",
-  "redirect_uris": ["https://app.example/callback", "http://localhost:3000/callback"],
-  "logo": "BASE64_PNG_OR_JPEG_WITHOUT_DATA_URL_PREFIX",
-  "public": false
-}
-```
-
-PATCH 使用相同资料字段，`logo` 为空或省略时保留原图；不修改客户端密钥、ID、所有者或客户端类型。每个应用最多 20 个回调。MCP 动态注册信息独立保存，不创建应用，也不通过应用管理 API 编辑或删除；用户通过“我的授权”或令牌撤销端点撤销访问。
-
-机密应用可以有多个同时有效的客户端密钥，最多 10 个，并且至少保留一个。
-
-- `GET /api/v1/clients/:id/secrets` 只返回每个密钥的编号与创建时间，不返回密钥或摘要。
-- `POST /api/v1/clients/:id/secrets` 新建一个密钥，并在响应中返回一次明文。
-- `DELETE /api/v1/clients/:id/secrets/:secret` 删除指定编号的密钥，删除最后一个时返回 HTTP 409。
-
-任何仍有效的密钥都能兑换令牌，因此可以先新建再删除旧密钥，完成不中断的更换。
-
-撤销 MCP 动态客户端的最后一份未撤销授权会同时删除其注册信息，再次连接需要重新注册。账户安全操作引起的授权撤销同样执行清理；手动注册应用保留。
-
-## API Key 管理
-
-登录后从用户菜单进入 `/keys`。支持创建、查看、编辑名称与权限、轮换和删除；创建时可指定未来的有效期，留空表示不过期。创建和轮换只展示一次明文，数据库保存 SHA-256 摘要。轮换立即使旧令牌失效。列表只返回前缀、权限、归属、创建时间、最近使用时间和有效期。
-
-| 方法           | 路径                      | 作用                                 |
-| -------------- | ------------------------- | ------------------------------------ |
-| GET            | `/api/v1/key-scopes`      | 返回当前身份可以授予的 `permissions` |
-| GET / POST     | `/api/v1/keys`            | 列出 / 创建密钥                      |
-| PATCH / DELETE | `/api/v1/keys/:id`        | 编辑 / 删除密钥                      |
-| POST           | `/api/v1/keys/:id/rotate` | 轮换令牌                             |
-
-```json
-{
-  "name": "Automation",
-  "scopes": ["clients:read", "clients:write"],
-  "expires_at": "2027-01-01T00:00:00Z"
-}
-```
-
-创建响应为 `{"key":{...},"token":"ac_..."}`。PATCH 仅更新 `name` 和 `scopes`，保留有效期和令牌；`scopes: []` 禁止全部 API 访问。DELETE 返回 204，轮换返回 `{"token":"ac_..."}`。并发修改导致授权检查依据的版本过期时返回 409，调用方应重新读取再操作。
-
-```sh
-curl https://auth.example/api/v1/clients -H 'Authorization: Bearer ac_YOUR_API_KEY'
-```
-
-权限包括 `account:read/write`、`clients:read/write/delete`、`grants:read/delete`、`keys:read/write`、`users:read/write/delete` 和 `settings:read/write`，其中斜线表示独立值，例如 `clients:read` 与 `clients:write`。每次请求取密钥权限与所有者当前权限的交集；用户和设置操作仍要求管理员，普通用户只能访问自己的应用与授权。
-
-浏览器或 MCP 中普通用户只能管理自己的密钥，管理员可以管理所有密钥。通过 API Key 管理密钥还要求 `keys:read/write`，且目标密钥必须属于同一所有者、权限和有效期不超过当前密钥；创建子密钥不能扩大权限或超过当前密钥有效期。更改密码、邮箱、停用 TOTP、封禁或删除账户会撤销其 API Key。管理员降级后，其密钥立即失去管理员操作权限。
+OAuth 错误示例为 `{"error":"invalid_grant"}`。其中部分授权错误会以 `error` 参数传回已验证的回调地址。

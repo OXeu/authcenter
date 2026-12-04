@@ -13,7 +13,7 @@ import (
 
 func TestDocumentation(t *testing.T) {
 	_, r, _ := testServer(t, false)
-	for _, name := range []string{"index", "api", "configuration", "security", "mcp"} {
+	for _, name := range []string{"index", "api", "configuration", "security", "mcp", "oidc"} {
 		for _, suffix := range []string{"", ".md"} {
 			path := "/docs/" + name + suffix
 			t.Run(path, func(t *testing.T) {
@@ -44,14 +44,15 @@ func TestDocumentation(t *testing.T) {
 				if !strings.Contains(rec.Body.String(), `/static/docs/shiki.css`) {
 					t.Fatal("missing static token stylesheet")
 				}
-				if name != "index" && (!strings.Contains(rec.Body.String(), `class="shiki `) || !strings.Contains(rec.Body.String(), `shiki-token-`)) {
+				if !strings.Contains(rec.Body.String(), `class="shiki `) || !strings.Contains(rec.Body.String(), `shiki-token-`) {
 					t.Fatal("code blocks were not prerendered")
 				}
 				if strings.Contains(rec.Body.String(), ` style="`) {
 					t.Fatal("inline styles violate the CSP")
 				}
-				if !strings.Contains(rec.Body.String(), `class="document-content"`) {
-					t.Fatal("missing server rendered document")
+				if !strings.Contains(rec.Body.String(), `<main id="main" tabindex="-1">`) ||
+					!strings.Contains(rec.Body.String(), `<article class="document-content"`) {
+					t.Fatal("missing standalone documentation grid column")
 				}
 				_, tail, ok := strings.Cut(rec.Body.String(), `<script id="page-data" type="application/json">`)
 				if !ok {

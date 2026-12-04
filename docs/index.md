@@ -1,16 +1,36 @@
-# AuthCenter
+# AuthCenter 接入指南
 
-AuthCenter 为业务应用提供 OAuth 2.0 授权服务。用户通过 GitHub，或账号密码加 TOTP / 邮箱验证码登录，然后在授权页面决定是否向应用提供姓名、头像和邮箱。
+AuthCenter 负责登录和授权。业务应用用 OAuth 2.0 获取用户同意后可访问的资料，也可以用 OpenID Connect 验证用户身份。管理员和自动化脚本可通过 HTTP API 或 MCP 管理应用和账号。
 
-注册应用时填写名称、主页、一个或多个完整回调地址，并上传 PNG 或 JPEG Logo。上述资料可以修改；客户端类型及 ID 保持稳定，密钥只在创建时展示一次。普通用户管理自己的应用，管理员可管理所有应用。
+## 快速开始
 
-机密客户端通过授权码和客户端密钥兑换令牌。公开客户端不持有密钥，必须使用 S256 PKCE。服务支持刷新和撤销令牌，并提供用户信息接口。
+将地址改成你的 AuthCenter 实例，查看可用的 OAuth 端点。此请求无需登录。
 
-AuthCenter 支持普通 OAuth 2.0 和 [OpenID Connect 授权码流程](oidc.md)。配置签名密钥并请求 `openid` 后可获得签名 ID Token；普通 OAuth 请求保持原有行为。回调地址须在应用登记列表内，OIDC 请求必须明确提供回调。
+```sh
+AUTH_URL=https://auth.example
+curl -fsS "$AUTH_URL/.well-known/oauth-authorization-server"
+```
 
-## 下一步
+返回 HTTP 200 和 JSON，其中包括以下字段。
 
-- [接入文档](/docs/api)：授权、令牌、用户信息及应用管理 API。
-- [MCP 接入](/docs/mcp)：通过 OAuth 授权调用与管理 API 等价的工具。
-- [配置](/docs/configuration)：通过 configcenter SDK 配置 GitHub、Resend 和数据库。
-- [安全行为](/docs/security)：两步验证、同意、重放保护和权限边界。
+```json
+{
+  "issuer": "https://auth.example",
+  "authorization_endpoint": "https://auth.example/oauth/authorize",
+  "token_endpoint": "https://auth.example/oauth/token",
+  "userinfo_endpoint": "https://auth.example/oauth/userinfo"
+}
+```
+
+## 选择接入方式
+
+| 你想做什么                 | 从哪里开始                      | 使用的凭据                              |
+| -------------------------- | ------------------------------- | --------------------------------------- |
+| 让用户登录业务应用         | [OpenID Connect](/docs/oidc)    | 在“应用”登记客户端，申请 `openid`       |
+| 在用户同意后读取其资料     | [OAuth 与管理 API](/docs/api)   | 通过授权码换取 access token             |
+| 用脚本创建或修改应用       | [OAuth 与管理 API](/docs/api)   | 在“API 密钥”创建相应权限的 API Key      |
+| 让 MCP 客户端代为管理      | [MCP](/docs/mcp)                | 完成 MCP 客户端的 OAuth 授权            |
+| 部署 AuthCenter            | [运行配置](/docs/configuration) | AuthCenter 项目专用的 ConfigCenter 密钥 |
+| 配置登录或处理账号安全问题 | [登录与安全](/docs/security)    | 浏览器会话或相应权限的 API Key          |
+
+注册应用只需名称和至少一个回调地址，主页和 Logo 可以稍后补上。默认创建机密客户端，创建时请保存返回的密钥。公开客户端使用 S256 PKCE，无需密钥。
