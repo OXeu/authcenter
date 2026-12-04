@@ -33,7 +33,6 @@ const brandIcon = {
 }
 const themeLabel = computed(() => msg(props.theme === 'dark' ? 'theme.toLight' : 'theme.toDark'))
 const themeIcon = computed(() => (props.theme === 'dark' ? 'ri-moon-line' : 'ri-sun-line'))
-const navLabel = computed(() => msg(mode.value === 'docs' ? 'docs.navigation' : 'nav.main'))
 const docsPages = [
   { page: 'index', href: '/docs/', label: 'docs.overview', icon: 'ri-book-open-line' },
   { page: 'api', href: '/docs/api', label: 'docs.api', icon: 'ri-code-s-slash-line' },
@@ -46,6 +45,17 @@ const docsPages = [
   },
   { page: 'security', href: '/docs/security', label: 'docs.security', icon: 'ri-shield-line' },
 ]
+const currentDoc = computed(() => data.docPage ?? 'index')
+const secondaryLinks = computed(() =>
+  mode.value === 'docs'
+    ? docsPages.map(({ href, label, icon, page }) => ({
+        href,
+        label: msg(label),
+        icon,
+        current: page === currentDoc.value,
+      }))
+    : [],
+)
 const links = computed(() => {
   const applications = {
     href: '/applications',
@@ -53,21 +63,8 @@ const links = computed(() => {
     icon: 'ri-apps-2-line',
     current: data.page === 'applications',
   }
-  if (mode.value === 'docs') {
-    const current = data.docPage ?? 'index'
-    return [
-      ...(data.loggedIn ? [applications] : []),
-      ...docsPages.map(({ href, label, icon, page }) => ({
-        href,
-        label: msg(label),
-        icon,
-        current: page === current,
-      })),
-      { href: `/docs/${current}.md`, label: msg('docs.raw'), icon: 'ri-file-text-line' },
-    ]
-  }
   return [
-    applications,
+    ...(data.loggedIn ? [applications] : []),
     ...(data.isAdmin
       ? [
           {
@@ -78,7 +75,12 @@ const links = computed(() => {
           },
         ]
       : []),
-    { href: '/docs/', label: msg('nav.docs'), icon: 'ri-book-open-line' },
+    {
+      href: '/docs/',
+      label: msg('nav.docs'),
+      icon: 'ri-book-open-line',
+      current: mode.value === 'docs',
+    },
   ]
 })
 
@@ -88,7 +90,6 @@ const showAvatar = computed(() => Boolean(avatarSource.value) && !avatarFailed.v
 watch(avatarSource, () => {
   avatarFailed.value = false
 })
-const roleIcon = computed(() => (data.me?.role === 'admin' ? 'ri-vip-crown-line' : 'ri-eye-line'))
 const avatarInitial = computed(() => {
   const name = data.me?.name.trim() || data.me?.email || ''
   return Array.from(name)[0]?.toLocaleUpperCase() ?? ''
@@ -123,7 +124,10 @@ async function logout(): Promise<void> {
   <WorkspaceShell
     :mode="mode"
     :links="links"
-    :nav-label="navLabel"
+    :nav-label="msg('nav.main')"
+    :secondary-links="secondaryLinks"
+    :secondary-nav-label="msg('docs.navigation')"
+    :secondary-title="msg('nav.docs')"
     sidebar-storage-key="ac_sidebar_collapsed"
     :collapse-label="msg('nav.collapseSidebar')"
     :expand-label="msg('nav.expandSidebar')"
@@ -166,7 +170,7 @@ async function logout(): Promise<void> {
       </DropdownMenu>
     </template>
     <template v-if="showAccount && data.me" #account>
-      <DropdownMenu ref="userMenu" :label="identityLabel" compact>
+      <DropdownMenu ref="userMenu" :label="identityLabel" block :trigger-label="data.me.name">
         <template #trigger>
           <div class="user-avatar" role="img" :aria-label="identityLabel">
             <img
@@ -197,12 +201,7 @@ async function logout(): Promise<void> {
             </div>
             <div class="min-w-0 space-y-1">
               <p class="break-words font-semibold">{{ data.me.name }}</p>
-              <div class="flex items-center gap-1.5">
-                <span class="badge role-badge" :data-role="data.me.role" aria-hidden="true">
-                  <i :class="roleIcon" aria-hidden="true"></i>
-                </span>
-                <p class="text-xs text-muted-foreground">{{ roleLabel }}</p>
-              </div>
+              <p class="text-xs text-muted-foreground">{{ roleLabel }}</p>
             </div>
           </div>
           <div class="border-t border-divider py-1">
@@ -262,6 +261,11 @@ async function logout(): Promise<void> {
           </div>
         </div>
       </DropdownMenu>
+    </template>
+    <template v-if="mode === 'docs'" #secondary-footer>
+      <NavigationLink class="workspace-docs-link" :href="`/docs/${currentDoc}.md`">
+        {{ msg('docs.raw') }}
+      </NavigationLink>
     </template>
     <div v-if="mode !== 'docs'" id="main" tabindex="-1" class="grid w-full min-w-0 gap-3.5">
       <h1 v-if="mode === 'workspace'" class="break-words text-xl font-semibold tracking-tight">
