@@ -4,17 +4,29 @@
       {
         "reason": "sign-out",
         "target": "/login"
+      },
+      {
+        "reason": "switch-account",
+        "serverRedirect": true
       }
     ],
     "web/ui/src/ConsentPage.vue": [
       {
         "reason": "oauth-consent",
         "serverRedirect": true
+      },
+      {
+        "reason": "switch-account",
+        "serverRedirect": true
       }
     ],
     "web/ui/src/LoginPanel.vue": [
       {
         "reason": "authentication",
+        "serverRedirect": true
+      },
+      {
+        "reason": "switch-account",
         "serverRedirect": true
       }
     ]

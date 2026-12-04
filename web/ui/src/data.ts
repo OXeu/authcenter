@@ -9,6 +9,8 @@ export type User = {
   banned_until?: string | null
 }
 
+export type AccountSession = User & { active: boolean }
+
 export type PageData = {
   page: 'login' | 'applications' | 'consent' | 'account' | 'users' | 'docs' | 'settings' | 'keys'
   docPage?: string
@@ -24,6 +26,8 @@ export type PageData = {
   localLogin: boolean
   emailLogin: boolean
   registration: boolean
+  addAccount?: boolean
+  accounts?: AccountSession[]
   authorization?: {
     id: string
     client: import('./workspace.ts').Application

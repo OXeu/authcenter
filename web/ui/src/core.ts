@@ -32,6 +32,14 @@ export async function api(path: string, init: ApiInit = {}): Promise<any> {
   return data
 }
 
+export async function switchAccount(userID: number, csrf: string, returnTo?: string) {
+  return (await api('/auth/accounts/switch', {
+    method: 'POST',
+    csrf,
+    body: { user_id: userID, return_to: returnTo },
+  })) as { redirect: string }
+}
+
 /**
  * @param {string | null | undefined} iso
  * @returns {string}

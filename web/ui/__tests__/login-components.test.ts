@@ -268,7 +268,8 @@ it('shows consent context and lays actions side by side with Decline first', () 
   expect(card.text()).toContain('Your name and avatar')
   expect(card.text()).toContain('Your email address')
   expect(card.text()).toContain('Signed in as')
-  expect(card.get('.consent-meta-value').text()).toBe('Alice (alice@example.com)')
+  expect(card.get('.account-identity-name').text()).toBe('Alice')
+  expect(card.get('.account-identity-email').text()).toBe('alice@example.com')
   expect(card.text()).toContain('Callback URL')
   expect(card.findAll('.consent-meta-mono').map((value) => value.text())).toEqual([
     'https://app.example/callback',

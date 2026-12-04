@@ -6,9 +6,10 @@ import NavigationLink from '@oxeu/center-common/ui/NavigationLink.vue'
 import WorkspaceShell from '@oxeu/center-common/ui/WorkspaceShell.vue'
 import { navigateDocument } from '@oxeu/center-common/ui/navigation.ts'
 import { computed, nextTick, ref, watch } from 'vue'
+import AccountIdentity from './AccountIdentity.vue'
 import DangerActionButton from './DangerActionButton.vue'
 import DialogPanel from './DialogPanel.vue'
-import { api } from './core.ts'
+import { api, switchAccount } from './core.ts'
 import { dangerAction } from './danger.ts'
 import { createForm } from './forms.ts'
 import { createPage, type PageContext } from './page.ts'
@@ -98,7 +99,10 @@ const avatarInitial = computed(() => {
 const roleLabel = computed(() => (data.me ? msg(`role.${data.me.role}`) : ''))
 const identityLabel = computed(() => `${data.me?.name ?? ''} ${roleLabel.value}`)
 const showAccount = computed(() => mode.value !== 'auth' && data.loggedIn && Boolean(data.me))
-const form = createForm(createPage(data))
+const page = createPage(data)
+const form = createForm(page)
+const switching = ref(false)
+const otherAccounts = computed(() => data.accounts?.filter((account) => !account.active) ?? [])
 const userMenu = ref<InstanceType<typeof DropdownMenu> | null>(null)
 const signOutAction = computed(() =>
   dangerAction(form, 'signOut', msg('nav.signOut'), data.me?.name ?? '', logout),
@@ -115,6 +119,19 @@ watch(
 async function logout(): Promise<void> {
   await api('/logout', { method: 'POST', csrf: data.csrf })
   navigateDocument('/login', 'sign-out')
+}
+async function selectAccount(userID: number) {
+  if (switching.value) return
+  switching.value = true
+  try {
+    const result = await switchAccount(userID, data.csrf)
+    navigateDocument(result.redirect, 'switch-account')
+  } catch (error) {
+    switching.value = false
+    page.report(error)
+    await nextTick()
+    userMenu.value?.focus()
+  }
 }
 </script>
 
@@ -169,7 +186,13 @@ async function logout(): Promise<void> {
       </DropdownMenu>
     </template>
     <template v-if="showAccount && data.me" #account>
-      <DropdownMenu ref="userMenu" :label="identityLabel" block :trigger-label="data.me.name">
+      <DropdownMenu
+        ref="userMenu"
+        :label="identityLabel"
+        :disabled="switching"
+        block
+        :trigger-label="data.me.name"
+      >
         <template #trigger>
           <div class="user-avatar" role="img" :aria-label="identityLabel">
             <img
@@ -200,6 +223,7 @@ async function logout(): Promise<void> {
             </div>
             <div class="account-menu-identity">
               <p class="account-menu-name">{{ data.me.name }}</p>
+              <p class="account-menu-email">{{ data.me.email }}</p>
               <p class="account-menu-role">{{ roleLabel }}</p>
             </div>
           </div>
@@ -253,6 +277,25 @@ async function logout(): Promise<void> {
               icon="settings-3-line"
             >
               {{ msg('nav.settings') }}
+            </Button>
+          </div>
+          <div class="account-menu-switcher">
+            <p v-if="otherAccounts.length" class="account-menu-section-label">
+              {{ msg('accounts.switch') }}
+            </p>
+            <Button
+              v-for="account in otherAccounts"
+              :key="account.id"
+              variant="ghost"
+              block
+              align="start"
+              :disabled="switching"
+              @click="selectAccount(account.id)"
+            >
+              <AccountIdentity :account="account" />
+            </Button>
+            <Button href="/login?add=1" variant="ghost" block align="start" :disabled="switching">
+              {{ msg('accounts.add') }}
             </Button>
           </div>
           <div class="account-menu-sign-out">
