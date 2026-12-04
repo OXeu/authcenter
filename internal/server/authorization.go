@@ -199,14 +199,17 @@ func (s *Server) authorizationPage(c *gin.Context) {
 		c.Redirect(http.StatusFound, "/login")
 		return
 	}
-	if err := s.store.BindAuthorizationRequest(c.Request.Context(), raw, digest(auth.CSRF(c)), user.ID); err != nil {
-		oauthError(c, 500, "server_error")
-		return
-	}
 	client, err := s.store.AuthorizationClientByID(c.Request.Context(), request.ClientID)
 	if err != nil || !slices.Contains(client.RedirectURIs, request.RedirectURI) {
 		oauthError(c, 400, "invalid_request")
 		return
+	}
+	csrfHash := digest(auth.CSRF(c))
+	if request.UserID != user.ID || request.CSRFHash != csrfHash {
+		if err := s.store.BindAuthorizationRequest(c.Request.Context(), raw, csrfHash, user.ID); err != nil {
+			oauthError(c, 500, "server_error")
+			return
+		}
 	}
 	s.render(c, 200, gin.H{"Page": "consent", "Title": "oauth.consent", "Authorization": gin.H{"id": raw, "client": viewClient(client), "scopes": strings.Fields(request.Scope), "redirect_uri": request.RedirectURI}})
 }

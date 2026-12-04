@@ -192,7 +192,7 @@ func (s *Server) render(c *gin.Context, status int, data gin.H) {
 		"canWrite": loggedIn && id.User != nil && id.User.Role.CanWrite(), "languageLabel": label,
 		"messages": s.catalog.Messages(s.translator(c).Lang()), "flash": nil,
 	}
-	for _, key := range []string{"Page", "Env", "CanWrite", "DocPage", "Authorization"} {
+	for _, key := range []string{"Page", "Env", "CanWrite", "DocPage", "Authorization", "AddAccount"} {
 		if value, ok := withCommon[key]; ok {
 			payload[strings.ToLower(key[:1])+key[1:]] = value
 		}
@@ -200,6 +200,15 @@ func (s *Server) render(c *gin.Context, status int, data gin.H) {
 	if loggedIn && id.User != nil {
 		payload["me"] = userJSON{ID: id.User.ID, Name: id.User.Name, AvatarURL: id.User.AvatarURL, Email: id.User.Email, Role: id.User.Role, LastLoginAt: id.User.LastLoginAt}
 	}
+	users := auth.AccountsFromContext(c.Request.Context())
+	accounts := make([]gin.H, 0, len(users))
+	for _, user := range users {
+		accounts = append(accounts, gin.H{
+			"id": user.ID, "name": user.Name, "email": user.Email, "avatar_url": user.AvatarURL,
+			"role": user.Role, "active": id.User != nil && id.User.ID == user.ID,
+		})
+	}
+	payload["accounts"] = accounts
 	withCommon["Title"] = s.translator(c).T(fmt.Sprint(withCommon["Title"]))
 	languages := make([]gin.H, 0, len(language))
 	for _, item := range language {

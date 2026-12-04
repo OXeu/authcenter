@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"gorm.io/gorm"
@@ -222,8 +223,8 @@ func (s *Store) SetUserRole(ctx context.Context, id uint, role Role) error {
 	return s.mustAffect(ctx, s.db.WithContext(ctx).Model(&User{}).Where("id = ?", id).Update("role", role), "set user role")
 }
 
-// CreateSession persists a browser session.
-func (s *Store) CreateSession(ctx context.Context, sess Session) error {
+// CreateSession persists a browser session and replaces the supplied sessions for that user.
+func (s *Store) CreateSession(ctx context.Context, sess Session, replaceIDs ...string) error {
 	return s.Transaction(ctx, func(tx *Store) error {
 		user, err := tx.lockUser(ctx, sess.UserID)
 		if err != nil {
@@ -232,24 +233,43 @@ func (s *Store) CreateSession(ctx context.Context, sess Session) error {
 		if !user.Active() {
 			return ErrInvalidGrant
 		}
+		if len(replaceIDs) > 0 {
+			err := tx.db.WithContext(ctx).Where("user_id = ? AND id IN ?", sess.UserID, replaceIDs).Delete(&Session{}).Error
+			if err != nil {
+				return queryErr("replace browser sessions", err)
+			}
+		}
 		return queryErr("create session", tx.db.WithContext(ctx).Create(&sess).Error)
 	})
 }
 
-// SessionUser joins a session with its user and deletes expired sessions.
+// SessionUser loads a valid session and its user.
 func (s *Store) SessionUser(ctx context.Context, id string) (Session, User, error) {
-	var sess Session
-	if err := s.db.WithContext(ctx).Where("id = ? AND expires_at > ?", id, time.Now().UTC()).First(&sess).Error; err != nil {
-		return Session{}, User{}, queryErr("load session", err)
-	}
-	u, err := s.UserByID(ctx, sess.UserID)
+	accounts, err := s.SessionUsers(ctx, []string{id})
 	if err != nil {
 		return Session{}, User{}, err
 	}
-	if !u.Active() {
+	if len(accounts) == 0 {
 		return Session{}, User{}, ErrNotFound
 	}
-	return sess, u, nil
+	return accounts[0].Session, accounts[0].User, nil
+}
+
+// SessionAccount pairs a browser session with its user.
+type SessionAccount struct {
+	Session
+	User User
+}
+
+// SessionUsers loads unexpired sessions belonging to active users.
+func (s *Store) SessionUsers(ctx context.Context, ids []string) ([]SessionAccount, error) {
+	var accounts []SessionAccount
+	err := s.db.WithContext(ctx).Table("sessions").InnerJoins("User").
+		Where("sessions.id IN ? AND sessions.expires_at > ?", ids, time.Now().UTC()).Find(&accounts).Error
+	if err != nil {
+		return nil, queryErr("load session accounts", err)
+	}
+	return slices.DeleteFunc(accounts, func(account SessionAccount) bool { return !account.User.Active() }), nil
 }
 
 // DeleteSession removes a session.

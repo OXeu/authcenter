@@ -19,7 +19,9 @@ func (s *Store) AuthorizationRequestByID(ctx context.Context, id string) (Author
 
 // BindAuthorizationRequest binds a pending request to the consenting session.
 func (s *Store) BindAuthorizationRequest(ctx context.Context, id, csrfHash string, userID uint) error {
-	err := s.db.WithContext(ctx).Model(&AuthorizationRequest{}).Where("id = ? AND csrf_hash = ? AND used = ?", id, "", false).Updates(map[string]any{"csrf_hash": csrfHash, "user_id": userID}).Error
+	err := s.db.WithContext(ctx).Model(&AuthorizationRequest{}).
+		Where("id = ? AND used = ? AND expires_at > ?", id, false, time.Now().UTC()).
+		Updates(map[string]any{"csrf_hash": csrfHash, "user_id": userID}).Error
 	return queryErr("bind authorization request", err)
 }
 

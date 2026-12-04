@@ -26,7 +26,6 @@ type Authenticator struct {
 
 const (
 	sessionCookie = "ac_session"
-	stateCookie   = "ac_oauth_state"
 	csrfHeader    = "X-CSRF-Token"
 )
 
@@ -35,8 +34,8 @@ type Store interface {
 	APIKeyByDigest(ctx context.Context, digest [32]byte) (store.APIKey, error)
 	TouchAPIKey(ctx context.Context, id uint) error
 	UserByID(ctx context.Context, id uint) (store.User, error)
-	SessionUser(ctx context.Context, id string) (store.Session, store.User, error)
-	CreateSession(ctx context.Context, sess store.Session) error
+	SessionUsers(ctx context.Context, ids []string) ([]store.SessionAccount, error)
+	CreateSession(ctx context.Context, sess store.Session, replaceIDs ...string) error
 	DeleteSession(ctx context.Context, id string) error
 }
 
@@ -155,15 +154,9 @@ func (a *Authenticator) BrowserMiddleware() gin.HandlerFunc {
 			}
 			return
 		}
-		raw, err := c.Cookie(sessionCookie)
-		if err == nil {
-			sess, user, sessErr := a.store.SessionUser(c.Request.Context(), raw)
-			if sessErr == nil {
-				c.Request = c.Request.WithContext(WithIdentity(c.Request.Context(), Identity{User: &user, Role: user.Role}))
-				c.Set("ac_csrf", sess.CSRFToken)
-			} else if errors.Is(sessErr, store.ErrNotFound) {
-				clearSessionCookie(c)
-			}
+		if err := a.resolveBrowserSessions(c); err != nil {
+			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "session lookup failed"})
+			return
 		}
 		switch c.Request.Method {
 		case http.MethodGet, http.MethodHead, http.MethodOptions:
@@ -192,58 +185,6 @@ func subtleCompare(a, b string) error {
 		return errors.New("token mismatch")
 	}
 	return nil
-}
-
-// Login creates a session for the user and sets the session cookie.
-func (a *Authenticator) Login(c *gin.Context, userID uint) error {
-	id, err := randomToken(32)
-	if err != nil {
-		return err
-	}
-	csrf, err := randomToken(32)
-	if err != nil {
-		return err
-	}
-	now := a.now()
-	sess := store.Session{ID: id, UserID: userID, CSRFToken: csrf, CreatedAt: now, ExpiresAt: now.Add(a.ttl)}
-	if err := a.store.CreateSession(c.Request.Context(), sess); err != nil {
-		return fmt.Errorf("create session: %w", err)
-	}
-	http.SetCookie(c.Writer, &http.Cookie{
-		Name:     sessionCookie,
-		Value:    id,
-		Path:     "/",
-		HttpOnly: true,
-		Secure:   c.Request.TLS != nil || c.GetBool("secureCookies"),
-		SameSite: http.SameSiteLaxMode,
-		Expires:  sess.ExpiresAt,
-	})
-	c.Set("ac_csrf", csrf)
-	return nil
-}
-
-// Logout deletes the current session.
-func (a *Authenticator) Logout(c *gin.Context) error {
-	raw, err := c.Cookie(sessionCookie)
-	if errors.Is(err, http.ErrNoCookie) {
-		clearSessionCookie(c)
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("read session cookie: %w", err)
-	}
-	if err := a.store.DeleteSession(c.Request.Context(), raw); err != nil && !errors.Is(err, store.ErrNotFound) {
-		return fmt.Errorf("logout: %w", err)
-	}
-	clearSessionCookie(c)
-	return nil
-}
-
-func clearSessionCookie(c *gin.Context) {
-	http.SetCookie(c.Writer, &http.Cookie{
-		Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true,
-		Secure: c.Request.TLS != nil, SameSite: http.SameSiteLaxMode,
-	})
 }
 
 func randomToken(n int) (string, error) {

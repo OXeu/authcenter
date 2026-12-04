@@ -53,7 +53,7 @@ func (s *Server) validateOpenIDRequest(c *gin.Context, query url.Values, scopes 
 	}
 	prompts := strings.Fields(query.Get("prompt"))
 	for _, prompt := range prompts {
-		if prompt != "consent" && prompt != "none" {
+		if prompt != "consent" && prompt != "none" && prompt != "select_account" {
 			return "invalid_request"
 		}
 	}

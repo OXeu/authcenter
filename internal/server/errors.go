@@ -19,5 +19,9 @@ func (s *Server) loginError(c *gin.Context) string {
 }
 
 func (s *Server) redirectWithError(c *gin.Context, code string) {
-	c.Redirect(http.StatusFound, "/login?error="+code)
+	target := "/login?error=" + code
+	if _, loggedIn := s.me(c); loggedIn || addingAccount(c) {
+		target += "&add=1"
+	}
+	c.Redirect(http.StatusFound, target)
 }

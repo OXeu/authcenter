@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/gin-gonic/gin"
 
@@ -21,18 +22,63 @@ func (s *Server) MountOAuth(r *gin.Engine) {
 	r.GET("/login", s.loginPage)
 	r.GET("/auth/login", s.oauthStart)
 	r.GET("/oauth/callback", s.oauthCallback)
+	r.POST("/auth/accounts/switch", s.switchAccount)
 	r.POST("/logout", s.logout)
 }
 
+func addingAccount(c *gin.Context) bool {
+	return c.Query("add") == "1" || c.Query("switch") == "1"
+}
+
 func (s *Server) loginPage(c *gin.Context) {
-	if id, ok := auth.FromContext(c.Request.Context()); ok && id.User != nil {
+	add := addingAccount(c)
+	if _, loggedIn := s.me(c); loggedIn && !add {
 		c.Redirect(http.StatusFound, s.loginDestination(c))
 		return
 	}
 	s.render(c, http.StatusOK, gin.H{
 		"Title":       "login.title",
 		"LoginFailed": s.loginError(c),
+		"AddAccount":  add,
 	})
+}
+
+func (s *Server) switchAccount(c *gin.Context) {
+	if _, loggedIn := s.me(c); !loggedIn {
+		origins := c.Request.Header.Values("Origin")
+		if c.GetHeader("X-Authcenter-Request") != "1" || len(origins) > 1 ||
+			len(origins) == 1 && origins[0] != "" && origins[0] != s.cfg.PublicURL {
+			c.JSON(http.StatusForbidden, gin.H{"error": "invalid account switch request"})
+			return
+		}
+	}
+	var in struct {
+		UserID   uint   `json:"user_id"`
+		ReturnTo string `json:"return_to"`
+	}
+	if err := bindJSON(c, &in); err != nil {
+		s.fail(c, err)
+		return
+	}
+	if _, err := s.authenticator.SwitchAccount(c, in.UserID); err != nil {
+		s.fail(c, err)
+		return
+	}
+	target := in.ReturnTo
+	if !safeAccountReturn(target) {
+		target = s.loginDestination(c)
+	}
+	c.JSON(http.StatusOK, gin.H{"redirect": target})
+}
+
+func safeAccountReturn(target string) bool {
+	if !strings.HasPrefix(target, "/") || strings.HasPrefix(target, "//") ||
+		strings.Contains(target, "\\") || strings.ContainsFunc(target, unicode.IsControl) {
+		return false
+	}
+	parsed, err := url.Parse(target)
+	return err == nil && parsed.Host == "" && !strings.HasPrefix(parsed.Path, "//") &&
+		!strings.Contains(parsed.Path, "\\") && !strings.ContainsFunc(parsed.Path, unicode.IsControl)
 }
 
 func (s *Server) providerName() string {
@@ -54,6 +100,17 @@ func (s *Server) oauthStart(c *gin.Context) {
 	if err != nil {
 		s.redirectWithError(c, "oauth_unavailable")
 		return
+	}
+	if addingAccount(c) {
+		target, err := url.Parse(redirectURL)
+		if err != nil {
+			s.redirectWithError(c, "oauth_unavailable")
+			return
+		}
+		query := target.Query()
+		query.Set("prompt", "select_account")
+		target.RawQuery = query.Encode()
+		redirectURL = target.String()
 	}
 	http.SetCookie(c.Writer, &http.Cookie{
 		Name:     oauthStateCookie,

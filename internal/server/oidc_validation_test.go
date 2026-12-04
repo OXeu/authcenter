@@ -61,6 +61,7 @@ func TestOpenIDAuthorizationValidation(t *testing.T) {
 		{"id_token_hint", "unverified", "invalid_request"},
 		{"prompt", "login", "invalid_request"},
 		{"prompt", "none consent", "invalid_request"},
+		{"prompt", "none select_account", "invalid_request"},
 		{"prompt", "none", "consent_required"},
 	}
 	for _, tc := range cases {

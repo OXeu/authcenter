@@ -74,7 +74,14 @@ func newFakeIdP(t *testing.T) *fakeIdP {
 			http.Error(w, "bad form", http.StatusBadRequest)
 			return
 		}
-		if r.Form.Get("code") != "good" {
+		sub, email, name := "u-1", "dana@example.com", "Dana"
+		var groups []string
+		switch r.Form.Get("code") {
+		case "good":
+			groups = []string{"authcenter-admin"}
+		case "other":
+			sub, email, name = "u-2", "other@example.com", "Other"
+		default:
 			http.Error(w, "bad code", http.StatusUnauthorized)
 			return
 		}
@@ -82,15 +89,15 @@ func newFakeIdP(t *testing.T) *fakeIdP {
 		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "access", "token_type": "Bearer", "id_token": idp.sign(t, map[string]any{
 			"iss":            idp.server.URL,
 			"aud":            "client",
-			"sub":            "u-1",
-			"email":          "dana@example.com",
+			"sub":            sub,
+			"email":          email,
 			"email_verified": true,
-			"name":           "Dana",
+			"name":           name,
 			"picture":        idp.picture,
 			"nonce":          idp.lastNonce,
 			"iat":            time.Now().Unix(),
 			"exp":            time.Now().Add(5 * time.Minute).Unix(),
-			"groups":         []string{"authcenter-admin"},
+			"groups":         groups,
 		})})
 	})
 	idp.server = httptest.NewServer(mux)
