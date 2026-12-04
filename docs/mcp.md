@@ -69,7 +69,9 @@ curl -fsS "$AUTH_URL/mcp" \
 | `update_client` | `{"id":"CLIENT_ID","name":"新名称"}`                                           |
 | `ban_user`      | `{"id":"42","duration":"30m"}` 或 `{"id":"42","until":"2030-01-01T00:00:00Z"}` |
 
-创建应用时 `homepage` 和 `logo` 均可省略，`public` 默认 `false`。Logo 接受 PNG 或 JPEG 的标准 Base64 或相应的 Base64 Data URL。更新只修改提交的字段，`homepage: ""` 清空主页，省略 Logo 或传空字符串则保留。用户封禁工具仅管理员可用，两个时间字段必须任选其一。
+创建应用时 `homepage` 和 `logo` 均可省略，`public` 默认 `false`。Logo 接受 PNG、JPEG、WebP 和 SVG 的标准 Base64 或对应的 Base64 Data URL。Logo 解码后最多 512 KiB，位图宽高各不超过 1024 像素。
+
+更新只修改提交的字段，`homepage: ""` 清空主页，省略 Logo 或传空字符串则保留。用户封禁工具仅管理员可用，两个时间字段必须任选其一。
 
 `structuredContent.http_status` 是对应管理 API 的状态。返回 204 时省略 `body`，API 错误会将 `isError` 设为 `true`。应用密钥和 API Key 只在创建或轮换时返回明文。工具适用的权限和字段详见 [HTTP API](/docs/api)。
 

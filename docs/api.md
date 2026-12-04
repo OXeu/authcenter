@@ -52,10 +52,10 @@ HTTP 201 响应示例。请保存 `client.id` 和仅返回一次的 `client_secr
 | `name`          | 必填。去掉首尾空白后须有内容，原值最多 100 字节                                                      | 可选，提供时规则相同               |
 | `redirect_uris` | 必填。含 1–20 个字符串，按原值保存                                                                   | 可选，提供时替换整个列表           |
 | `homepage`      | 可选，默认 `""`。支持 HTTPS，以及 localhost、回环地址或私有 IP 的 HTTP                               | 可选，传 `""` 清空                 |
-| `logo`          | 可选。支持 PNG 或 JPEG 的标准 Base64，也支持 `data:image/png;base64,…` 或 `data:image/jpeg;base64,…` | 可选，省略或传 `""` 时保留现有图片 |
+| `logo`          | 可选。支持 PNG、JPEG、WebP 和 SVG 的标准 Base64 或对应的 Base64 Data URL                              | 可选，省略或传 `""` 时保留现有图片 |
 | `public`        | 可选，默认 `false`。设为 `true` 时使用 S256 PKCE，响应中的 `client_secret` 为 `""`                   | 创建后固定                         |
 
-Logo 解码后最多 512 KiB，宽高各不超过 1024 像素。Data URL 的类型须与图片一致。缺少 Logo 时，图片接口返回 404，界面仍会显示应用名称。
+Logo 解码后最多 512 KiB，位图宽高各不超过 1024 像素。Data URL 的类型须与图片一致，可用前缀为 `data:image/png;base64,`、`data:image/jpeg;base64,`、`data:image/webp;base64,` 和 `data:image/svg+xml;base64,`。缺少 Logo 时，图片接口返回 404，界面仍会显示应用名称。
 
 PATCH 只修改提交的字段。以下请求仅改名称，返回 HTTP 200 和更新后的 `client` 对象本身。
 
@@ -72,7 +72,7 @@ curl -fsS -X PATCH "$AUTH_URL/api/v1/clients/CLIENT_ID" \
 | `POST /api/v1/clients`                       | `clients:write`  | 201，应用与一次性返回的密钥                    |
 | `PATCH /api/v1/clients/:id`                  | `clients:write`  | 200，更新后的应用                              |
 | `DELETE /api/v1/clients/:id`                 | `clients:delete` | 204，应用及其令牌立即停用                      |
-| `GET /applications/:id/logo`                 | 公开             | 200，PNG 或 JPEG                               |
+| `GET /applications/:id/logo`                 | 公开             | 200，PNG、JPEG、WebP 或 SVG                    |
 | `GET /api/v1/clients/:id/secrets`            | `clients:read`   | 200，`secrets` 中每项包含 `id` 和 `created_at` |
 | `POST /api/v1/clients/:id/secrets`           | `clients:write`  | 201，应用与新密钥                              |
 | `DELETE /api/v1/clients/:id/secrets/:secret` | `clients:write`  | 204，删除一个密钥                              |

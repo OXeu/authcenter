@@ -42,7 +42,7 @@ func (s *Server) apiOperations() []apiOperation {
 		properties := map[string]any{
 			"name": stringSchema("Application name."), "homepage": stringSchema("Optional HTTPS homepage, or HTTP on localhost, loopback or a private IP. Use an empty string for no homepage."),
 			"redirect_uris": map[string]any{"type": "array", "items": stringSchema("Registered callback URL."), "minItems": 1, "maxItems": 20},
-			"logo":          stringSchema("Optional PNG/JPEG as base64 or a base64 data URL; up to 512 KiB and 1024 by 1024 pixels. An empty string keeps any existing logo."),
+			"logo":          stringSchema("Optional PNG, JPEG, WebP, or SVG as base64 or a base64 data URL. The size limit is 512 KiB, and raster images can be up to 1024 by 1024 pixels. An empty string keeps any existing logo."),
 		}
 		if update {
 			properties["id"] = id

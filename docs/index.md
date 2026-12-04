@@ -34,3 +34,5 @@ curl -fsS "$AUTH_URL/.well-known/oauth-authorization-server"
 | 配置登录或处理账号安全问题 | [登录与安全](/docs/security)    | 浏览器会话或相应权限的 API Key          |
 
 注册应用只需名称和至少一个回调地址，主页和 Logo 可以稍后补上。默认创建机密客户端，创建时请保存返回的密钥。公开客户端使用 S256 PKCE，无需密钥。
+
+Logo 支持 PNG、JPEG、WebP 和 SVG，文件大小最多 512 KiB，位图宽高各不超过 1024 像素。

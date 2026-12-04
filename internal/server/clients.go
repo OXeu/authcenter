@@ -5,11 +5,15 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/hex"
+	"encoding/xml"
+	"errors"
 	"fmt"
 	"image"
 	_ "image/jpeg"
 	_ "image/png"
+	"io"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -21,6 +25,7 @@ import (
 	"github.com/OXeu/authcenter/internal/auth"
 	"github.com/OXeu/authcenter/internal/store"
 	"github.com/gin-gonic/gin"
+	_ "golang.org/x/image/webp"
 )
 
 func digest(value string) string {
@@ -29,6 +34,8 @@ func digest(value string) string {
 }
 
 var supportedScopes = []string{"openid", "profile", "email", "offline_access", mcpScope}
+
+const svgLogoType = "image/svg+xml"
 
 type clientInput struct {
 	Name         *string   `json:"name"`
@@ -103,30 +110,113 @@ func (in clientInput) apply(client *store.OAuthClient) ([]string, error) {
 func setClientLogo(client *store.OAuthClient, value string) error {
 	var declaredType string
 	if dataURL, ok := strings.CutPrefix(value, "data:"); ok {
-		metadata, encoded, _ := strings.Cut(dataURL, ",")
-		mediaType, valid := strings.CutSuffix(metadata, ";base64")
-		if !valid || (mediaType != "image/png" && mediaType != "image/jpeg") {
-			return fmt.Errorf("%w: logo data URL must declare base64 PNG or JPEG", errBadRequest)
+		metadata, encoded, hasData := strings.Cut(dataURL, ",")
+		mediaType, isBase64 := strings.CutSuffix(metadata, ";base64")
+		if !hasData || !isBase64 || mediaType == "" {
+			return fmt.Errorf("%w: logo data URL must contain base64 image data", errBadRequest)
 		}
 		declaredType, value = mediaType, encoded
 	}
 	logo, err := base64.StdEncoding.DecodeString(value)
 	if err != nil || len(logo) > 512*1024 {
-		return fmt.Errorf("%w: logo must be a PNG or JPEG up to 512 KiB", errBadRequest)
+		return fmt.Errorf("%w: logo must be a base64 image up to 512 KiB", errBadRequest)
 	}
-	cfg, format, err := image.DecodeConfig(bytes.NewReader(logo))
-	if err != nil || cfg.Width > 1024 || cfg.Height > 1024 || cfg.Width < 1 || cfg.Height < 1 || (format != "png" && format != "jpeg") {
-		return fmt.Errorf("%w: logo must be a PNG or JPEG up to 1024 × 1024 pixels", errBadRequest)
+	mediaType, err := validateClientLogo(logo)
+	if err != nil {
+		return err
 	}
-	mediaType := "image/" + format
 	if declaredType != "" && declaredType != mediaType {
 		return fmt.Errorf("%w: logo image does not match its declared media type", errBadRequest)
 	}
-	if _, _, err := image.Decode(bytes.NewReader(logo)); err != nil {
-		return fmt.Errorf("%w: invalid logo image", errBadRequest)
-	}
 	client.Logo, client.LogoType = logo, mediaType
 	return nil
+}
+
+func validateClientLogo(logo []byte) (string, error) {
+	reader := bytes.NewReader(logo)
+	cfg, format, err := image.DecodeConfig(reader)
+	if err != nil {
+		if validSVGLogo(logo) {
+			return svgLogoType, nil
+		}
+		return "", fmt.Errorf("%w: logo must be a valid PNG, JPEG, WebP, or SVG", errBadRequest)
+	}
+	switch format {
+	case "png", "jpeg", "webp":
+	default:
+		return "", fmt.Errorf("%w: logo must be a PNG, JPEG, WebP, or SVG", errBadRequest)
+	}
+	if cfg.Width < 1 || cfg.Width > 1024 || cfg.Height < 1 || cfg.Height > 1024 {
+		return "", fmt.Errorf("%w: raster logo dimensions must be between 1 and 1024 pixels", errBadRequest)
+	}
+	if format == "webp" && (len(logo) < 12 || binary.LittleEndian.Uint32(logo[4:8]) != uint32(len(logo)-8)) {
+		return "", fmt.Errorf("%w: invalid WebP container size", errBadRequest)
+	}
+	reader.Reset(logo)
+	if _, _, err := image.Decode(reader); err != nil {
+		return "", fmt.Errorf("%w: invalid logo image", errBadRequest)
+	}
+	return "image/" + format, nil
+}
+
+func validSVGLogo(logo []byte) bool {
+	logo, _ = bytes.CutPrefix(logo, []byte("\uFEFF"))
+	decoder := xml.NewDecoder(bytes.NewReader(logo))
+	depth := 0
+	seenRoot := false
+	for {
+		offset := decoder.InputOffset()
+		token, err := decoder.Token()
+		if err != nil {
+			return errors.Is(err, io.EOF) && seenRoot && depth == 0
+		}
+		switch token := token.(type) {
+		case xml.StartElement:
+			if depth == 0 {
+				if seenRoot || token.Name.Local != "svg" || (token.Name.Space != "" && token.Name.Space != "http://www.w3.org/2000/svg") {
+					return false
+				}
+				seenRoot = true
+			}
+			depth++
+			switch strings.ToLower(token.Name.Local) {
+			case "script", "foreignobject", "iframe", "object", "embed":
+				return false
+			}
+			if slices.ContainsFunc(token.Attr, unsafeSVGAttribute) {
+				return false
+			}
+		case xml.EndElement:
+			depth--
+		case xml.CharData:
+			if depth == 0 && len(bytes.Trim(token, " \t\r\n")) != 0 {
+				return false
+			}
+		case xml.Directive:
+			return false
+		case xml.ProcInst:
+			if offset != 0 || token.Target != "xml" {
+				return false
+			}
+		}
+	}
+}
+
+func unsafeSVGAttribute(attr xml.Attr) bool {
+	if strings.HasPrefix(strings.ToLower(attr.Name.Local), "on") {
+		return true
+	}
+	scheme, _, hasScheme := strings.Cut(attr.Value, ":")
+	if !hasScheme {
+		return false
+	}
+	scheme = strings.Map(func(r rune) rune {
+		if r <= ' ' {
+			return -1
+		}
+		return r
+	}, scheme)
+	return strings.EqualFold(scheme, "javascript") || strings.EqualFold(scheme, "vbscript")
 }
 
 func (s *Server) apiClients(c *gin.Context) {
@@ -291,6 +381,9 @@ func (s *Server) clientLogo(c *gin.Context) {
 		return
 	}
 	c.Header("Cache-Control", "no-cache")
+	if client.LogoType == svgLogoType {
+		c.Header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+	}
 	c.Data(http.StatusOK, client.LogoType, client.Logo)
 }
 
