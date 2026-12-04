@@ -11,6 +11,7 @@ export type Application = {
   id: string
   name: string
   homepage: string
+  has_logo?: boolean
   redirect_uris: string[]
   public: boolean
   scopes: string[]
@@ -73,9 +74,9 @@ export function createWorkspace(data: PageData, page: PageContext) {
     if (data.page === 'users') return
     const fields = [
       { key: 'name', label: 'common.name', required: true },
-      { key: 'homepage', label: 'apps.homepage', required: true },
+      { key: 'homepage', label: 'apps.homepage' },
       { key: 'callbacks', label: 'apps.callbacks', multiline: true, required: true },
-      { key: 'logo', label: 'apps.logo', file: true, required: !row },
+      { key: 'logo', label: 'apps.logo', file: true },
       ...(!row
         ? [
             {

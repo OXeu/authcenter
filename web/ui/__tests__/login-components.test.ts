@@ -114,7 +114,8 @@ it('submits consent once and follows the validated server callback', async () =>
       client: {
         id: 'app',
         name: 'Example',
-        homepage: 'https://app.example',
+        homepage: '',
+        has_logo: false,
         redirect_uris: [],
         scopes: [],
         public: false,
@@ -124,6 +125,8 @@ it('submits consent once and follows the validated server callback', async () =>
     },
   }
   const wrapper = mount(ConsentPage, { props: { data: consent, page: createPage(consent) } })
+  expect(wrapper.get('.consent-fallback').text()).toBe('E')
+  expect(wrapper.find('.consent-logo').exists()).toBe(false)
   const approve = wrapper.get('.auth-actions .btn-primary')
   await Promise.all([approve.trigger('click'), approve.trigger('click')])
   expect(fetch).toHaveBeenCalledTimes(1)

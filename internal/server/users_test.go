@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"testing"
 	"time"
@@ -91,6 +92,48 @@ func TestUserManagementPermissionsAndExpiry(t *testing.T) {
 	admin.csrf = ""
 	if admin.request("DELETE", path, nil).Code != 403 {
 		t.Fatal("missing CSRF accepted")
+	}
+}
+
+func TestUserBanDuration(t *testing.T) {
+	admin := signedInAdministrator(t)
+	user, err := admin.srv.store.CreateUser(t.Context(), store.User{Email: "duration@example.com", Name: "User", Role: store.RoleUser})
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := signedInUser(t, admin, user)
+	path := fmt.Sprintf("/api/v1/users/%d/ban", user.ID)
+	for _, input := range []map[string]any{
+		{},
+		{"duration": ""},
+		{"duration": "1d"},
+		{"duration": "0s"},
+		{"duration": "-1h"},
+		{"duration": "30m", "until": time.Now().Add(time.Hour)},
+	} {
+		if got := admin.request(http.MethodPut, path, input); got.Code != http.StatusBadRequest {
+			t.Fatal(got.Code, got.Body.String())
+		}
+	}
+	before := time.Now().Add(30 * time.Minute)
+	if got := admin.request(http.MethodPut, path, map[string]string{"duration": "30m"}); got.Code != http.StatusNoContent {
+		t.Fatal(got.Code, got.Body.String())
+	}
+	banned, err := admin.srv.store.UserByID(t.Context(), user.ID)
+	if err != nil || banned.BannedUntil == nil || banned.BannedUntil.Before(before) ||
+		banned.BannedUntil.After(time.Now().Add(30*time.Minute)) {
+		t.Fatal("unexpected duration expiry", banned.BannedUntil, err)
+	}
+	if got := target.request(http.MethodGet, "/api/v1/me", nil); got.Code != http.StatusUnauthorized {
+		t.Fatal("banned session accepted", got.Code)
+	}
+	until := time.Now().Add(time.Hour).Truncate(time.Second)
+	if got := admin.request(http.MethodPut, path, map[string]string{"until": until.Format(time.RFC3339)}); got.Code != http.StatusNoContent {
+		t.Fatal(got.Code, got.Body.String())
+	}
+	banned, err = admin.srv.store.UserByID(t.Context(), user.ID)
+	if err != nil || banned.BannedUntil == nil || !banned.BannedUntil.Equal(until) {
+		t.Fatal("unexpected absolute expiry", banned.BannedUntil, err)
 	}
 }
 

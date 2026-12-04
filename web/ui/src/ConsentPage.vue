@@ -14,9 +14,9 @@ const brandIcon = {
   srcset: '/static/brand/icon-64.webp 2x, /static/brand/icon-128.webp 4x',
 }
 const logo = computed(() =>
-  authorization.client.dynamic
-    ? ''
-    : `/applications/${encodeURIComponent(authorization.client.id)}/logo`,
+  authorization.client.has_logo
+    ? `/applications/${encodeURIComponent(authorization.client.id)}/logo`
+    : '',
 )
 const scopes = computed(() => authorization.scopes.map((scope) => msg(`oauth.scope.${scope}`)))
 const accountLabel = computed(() => {

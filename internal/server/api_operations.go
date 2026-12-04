@@ -40,20 +40,23 @@ func (s *Server) apiOperations() []apiOperation {
 	request := stringSchema("Request identifier returned when starting verification.")
 	client := func(update bool) map[string]any {
 		properties := map[string]any{
-			"name": stringSchema("Application name."), "homepage": stringSchema("HTTPS homepage, or HTTP loopback URL."),
+			"name": stringSchema("Application name."), "homepage": stringSchema("Optional HTTPS homepage, or HTTP on localhost, loopback or a private IP. Use an empty string for no homepage."),
 			"redirect_uris": map[string]any{"type": "array", "items": stringSchema("Registered callback URL."), "minItems": 1, "maxItems": 20},
-			"logo":          stringSchema("Base64 PNG/JPEG without a data URL prefix; up to 512 KiB, 1024 by 1024 pixels."),
+			"logo":          stringSchema("Optional PNG/JPEG as base64 or a base64 data URL; up to 512 KiB and 1024 by 1024 pixels. An empty string keeps any existing logo."),
 		}
-		required := []string{"name", "homepage", "redirect_uris"}
 		if update {
 			properties["id"] = id
-			required = append(required, "id")
-		} else {
-			properties["public"] = map[string]any{"type": "boolean", "description": "Public clients use PKCE without a client secret."}
-			required = append(required, "logo")
+			return objectSchema(properties, "id")
 		}
-		return objectSchema(properties, required...)
+		properties["public"] = map[string]any{"type": "boolean", "description": "Defaults to false. Public clients use PKCE without a client secret."}
+		return objectSchema(properties, "name", "redirect_uris")
 	}
+	ban := objectSchema(map[string]any{
+		"id":       id,
+		"until":    stringSchema("Future ban expiry in RFC 3339 format."),
+		"duration": stringSchema("Positive Go duration from the current time, such as 24h or 30m."),
+	}, "id")
+	ban["oneOf"] = []map[string]any{{"required": []string{"until"}}, {"required": []string{"duration"}}}
 	key := func(update bool) map[string]any {
 		properties := map[string]any{"name": stringSchema("Key name, at most 128 bytes."), "scopes": map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": store.KeyPermissions()}, "uniqueItems": true}}
 		required := []string{"name", "scopes"}
@@ -86,14 +89,14 @@ func (s *Server) apiOperations() []apiOperation {
 		{"revoke_grant", "Revoke one of your OAuth authorizations and all its tokens.", http.MethodDelete, "/grants/:id", store.GrantsDelete, s.apiRevokeGrant, byID},
 		{"list_clients", "List applications visible to your account.", http.MethodGet, "/clients", store.ClientsRead, s.apiClients, empty},
 		{"create_client", "Register an application; the client secret is returned once.", http.MethodPost, "/clients", store.ClientsWrite, s.apiCreateClient, client(false)},
-		{"update_client", "Edit an application you own, or any application as administrator.", http.MethodPatch, "/clients/:id", store.ClientsWrite, s.apiUpdateClient, client(true)},
+		{"update_client", "Update only the supplied fields of an application you own, or any application as administrator.", http.MethodPatch, "/clients/:id", store.ClientsWrite, s.apiUpdateClient, client(true)},
 		{"delete_client", "Delete an application and invalidate its OAuth tokens.", http.MethodDelete, "/clients/:id", store.ClientsDelete, s.apiDeleteClient, byID},
 		{"list_client_secrets", "List the secret identifiers of an application you own; digests are never returned.", http.MethodGet, "/clients/:id/secrets", store.ClientsRead, s.apiClientSecrets, byID},
 		{"create_client_secret", "Add another secret to a confidential application; the new secret is returned once.", http.MethodPost, "/clients/:id/secrets", store.ClientsWrite, s.apiAddClientSecret, byID},
 		{"delete_client_secret", "Delete one secret of an application while keeping at least one secret.", http.MethodDelete, "/clients/:id/secrets/:secret", store.ClientsWrite, s.apiDeleteClientSecret, clientSecretSchema(id)},
 		{"list_users", "List users; requires administrator role.", http.MethodGet, "/users", store.UsersRead, s.apiListUsers, empty},
 		{"update_user_role", "Change another user's role; requires administrator role.", http.MethodPatch, "/users/:id", store.UsersWrite, s.apiSetRole, objectSchema(map[string]any{"id": id, "role": map[string]any{"type": "string", "enum": []string{"user", "admin"}}}, "id", "role")},
-		{"ban_user", "Ban another user until a future time and invalidate their credentials; administrators only.", http.MethodPut, "/users/:id/ban", store.UsersWrite, s.apiBanUser, objectSchema(map[string]any{"id": id, "until": stringSchema("Future ban expiry in RFC 3339 format.")}, "id", "until")},
+		{"ban_user", "Ban another user and invalidate their credentials. Supply either until or duration. Administrators only.", http.MethodPut, "/users/:id/ban", store.UsersWrite, s.apiBanUser, ban},
 		{"unban_user", "Remove another user's ban; administrators only.", http.MethodDelete, "/users/:id/ban", store.UsersWrite, s.apiUnbanUser, byID},
 		{"delete_user", "Delete another user, their applications and credentials; administrators only.", http.MethodDelete, "/users/:id", store.UsersDelete, s.apiDeleteUser, byID},
 		{"get_settings", "Read redacted system settings; administrators only.", http.MethodGet, "/settings", store.SettingsRead, s.apiSettings, empty},

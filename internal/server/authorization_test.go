@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"image"
+	"image/jpeg"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
@@ -267,6 +268,95 @@ func TestClientRegistrationPreservesCallbackValues(t *testing.T) {
 	client, err = f.srv.store.OAuthClientByID(t.Context(), clientID)
 	if err != nil || !slices.Equal(client.RedirectURIs, redirects) {
 		t.Fatal("callback update changed values", err)
+	}
+}
+
+func TestClientOptionalMetadataAndPartialUpdates(t *testing.T) {
+	f := signedInAdministrator(t)
+	redirect := "https://app.example/callback"
+	created := f.request(http.MethodPost, "/api/v1/clients", map[string]any{
+		"name": "Example", "redirect_uris": []string{redirect},
+	})
+	if created.Code != http.StatusCreated {
+		t.Fatal(created.Code, created.Body.String())
+	}
+	var response struct {
+		Client clientView `json:"client"`
+		Secret string     `json:"client_secret"`
+	}
+	if err := json.Unmarshal(created.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if response.Client.Homepage != "" || response.Client.HasLogo || response.Client.Public || response.Secret == "" {
+		t.Fatal("unexpected defaults for application without optional metadata")
+	}
+	clientID := response.Client.ID
+	path := "/api/v1/clients/" + clientID
+	logoPath := "/applications/" + clientID + "/logo"
+	if got := f.request(http.MethodGet, logoPath, nil); got.Code != http.StatusNotFound {
+		t.Fatal("missing logo", got.Code)
+	}
+
+	pngInput := clientBody(t)
+	pngBase64, ok := pngInput["logo"].(string)
+	if !ok {
+		t.Fatal("expected PNG fixture as a base64 string")
+	}
+	var jpg bytes.Buffer
+	if err := jpeg.Encode(&jpg, image.NewRGBA(image.Rect(0, 0, 8, 8)), nil); err != nil {
+		t.Fatal(err)
+	}
+	jpegBase64 := base64.StdEncoding.EncodeToString(jpg.Bytes())
+	for _, tc := range []struct {
+		mediaType string
+		base64    string
+	}{
+		{"image/png", pngBase64},
+		{"image/jpeg", jpegBase64},
+	} {
+		logo := "data:" + tc.mediaType + ";base64," + tc.base64
+		post := f.request(http.MethodPost, "/api/v1/clients", map[string]any{
+			"name": "With logo", "redirect_uris": []string{redirect}, "logo": logo,
+		})
+		if post.Code != http.StatusCreated {
+			t.Fatal(post.Code, post.Body.String())
+		}
+		patch := f.request(http.MethodPatch, path, map[string]string{"logo": logo})
+		if patch.Code != http.StatusOK || responseJSON(t, patch)["has_logo"] != true {
+			t.Fatal(patch.Code, patch.Body.String())
+		}
+		got := f.request(http.MethodGet, logoPath, nil)
+		if got.Code != http.StatusOK || got.Header().Get("Content-Type") != tc.mediaType || base64.StdEncoding.EncodeToString(got.Body.Bytes()) != tc.base64 {
+			t.Fatal("logo was not served in its original format", got.Code, got.Header())
+		}
+	}
+
+	for _, fields := range []map[string]any{
+		{"name": "Renamed"},
+		{"homepage": "https://app.example"},
+		{"redirect_uris": []string{"https://app.example/new"}},
+		{"homepage": ""},
+		{},
+	} {
+		if got := f.request(http.MethodPatch, path, fields); got.Code != http.StatusOK {
+			t.Fatal(got.Code, got.Body.String())
+		}
+	}
+	for _, fields := range []map[string]any{
+		{"name": ""},
+		{"homepage": "ftp://app.example"},
+		{"redirect_uris": []string{}},
+		{"name": "Rejected", "logo": "data:image/png;base64," + jpegBase64},
+	} {
+		if got := f.request(http.MethodPatch, path, fields); got.Code != http.StatusBadRequest {
+			t.Fatal(got.Code, got.Body.String())
+		}
+	}
+	client, err := f.srv.store.OAuthClientByID(t.Context(), clientID)
+	if err != nil || client.Name != "Renamed" || client.Homepage != "" ||
+		!slices.Equal(client.RedirectURIs, []string{"https://app.example/new"}) ||
+		client.LogoType != "image/jpeg" || !bytes.Equal(client.Logo, jpg.Bytes()) {
+		t.Fatal("patch did not preserve omitted fields", err)
 	}
 }
 

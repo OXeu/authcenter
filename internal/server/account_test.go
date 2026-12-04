@@ -19,6 +19,16 @@ func signedInUser(t *testing.T, f *flows, user store.User) *flows {
 	return &flows{t: t, srv: f.srv, router: f.router, csrf: session.CSRFToken, cookies: map[string]*http.Cookie{"ac_session": {Name: "ac_session", Value: session.ID}}}
 }
 
+func signedInAdministrator(t *testing.T) *flows {
+	t.Helper()
+	srv, router, _ := testServer(t, false)
+	admin, err := srv.store.UserByEmail(t.Context(), "admin@localhost")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return signedInUser(t, &flows{srv: srv, router: router}, admin)
+}
+
 func TestAccountPasswordAndSessionRevocation(t *testing.T) {
 	f, code := localFlows(t)
 	registerLocal(t, f, code)

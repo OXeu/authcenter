@@ -36,7 +36,7 @@ func TestMySQLStore(t *testing.T) {
 		}
 	})
 	client.RedirectURIs = append(client.RedirectURIs, "https://app.example/second")
-	if err := st.UpdateOAuthClient(ctx, client); err != nil {
+	if err := st.UpdateOAuthClient(ctx, client, []string{"redirect_uris"}); err != nil {
 		t.Fatal(err)
 	}
 	loaded, err := st.OAuthClientByID(ctx, client.ID)

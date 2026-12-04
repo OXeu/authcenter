@@ -208,7 +208,7 @@ func (s *Server) authorizationPage(c *gin.Context) {
 		oauthError(c, 400, "invalid_request")
 		return
 	}
-	s.render(c, 200, gin.H{"Page": "consent", "Title": "oauth.consent", "Authorization": gin.H{"id": raw, "client": client, "scopes": strings.Fields(request.Scope), "redirect_uri": request.RedirectURI}})
+	s.render(c, 200, gin.H{"Page": "consent", "Title": "oauth.consent", "Authorization": gin.H{"id": raw, "client": viewClient(client), "scopes": strings.Fields(request.Scope), "redirect_uri": request.RedirectURI}})
 }
 
 func (s *Server) consent(c *gin.Context) {

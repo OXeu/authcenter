@@ -81,12 +81,11 @@ func (s *Store) RevokeOAuthGrant(ctx context.Context, userID uint, id string) er
 }
 
 // UpdateOAuthClient updates editable application metadata without changing credentials.
-func (s *Store) UpdateOAuthClient(ctx context.Context, client OAuthClient) error {
-	redirects, err := json.Marshal(client.RedirectURIs)
-	if err != nil {
-		return fmt.Errorf("encode callbacks: %w", err)
-	}
-	return s.mustAffect(ctx, s.db.WithContext(ctx).Model(&OAuthClient{}).Where("id = ? AND disabled = ?", client.ID, false).Updates(map[string]any{"name": client.Name, "homepage": client.Homepage, "redirect_uris": string(redirects), "logo": client.Logo, "logo_type": client.LogoType}), "update client")
+func (s *Store) UpdateOAuthClient(ctx context.Context, client OAuthClient, columns []string) error {
+	err := s.db.WithContext(ctx).Model(&OAuthClient{}).
+		Where("id = ? AND disabled = ? AND dynamic = ?", client.ID, false, false).
+		Select(columns).Updates(client).Error
+	return queryErr("update client", err)
 }
 
 func (s *Store) validateOAuthRedirect(ctx context.Context, clientID, redirect string) error {

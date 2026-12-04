@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -156,7 +157,7 @@ func TestMCPDiscoveryAndOAuthResourceBinding(t *testing.T) {
 }
 
 func TestMCPToolParityAndPermissions(t *testing.T) {
-	f := newFlows(t)
+	f := signedInAdministrator(t)
 	_, tokens := mcpTokens(t, f)
 	token := tokens["access_token"].(string)
 	result := responseJSON(t, mcpRequest(t, f.router, token, "tools/list", nil))["result"].(map[string]any)
@@ -188,12 +189,24 @@ func TestMCPToolParityAndPermissions(t *testing.T) {
 			}
 		}
 	}
-	created := mcpCall(t, f, token, "create_client", clientBody(t))
+	callback := "https://app.example/callback"
+	created := mcpCall(t, f, token, "create_client", map[string]any{
+		"name": "MCP application", "redirect_uris": []string{callback},
+	})
 	if toolStatus(t, created) != 201 {
 		t.Fatal(created)
 	}
 	body := created["structuredContent"].(map[string]any)["body"].(map[string]any)
 	client := body["client"].(map[string]any)["id"].(string)
+	updated := mcpCall(t, f, token, "update_client", map[string]any{"id": client, "name": "Renamed"})
+	if toolStatus(t, updated) != 200 {
+		t.Fatal(updated)
+	}
+	loaded, err := f.srv.store.OAuthClientByID(t.Context(), client)
+	if err != nil || loaded.Name != "Renamed" || loaded.Homepage != "" || len(loaded.Logo) != 0 ||
+		!slices.Equal(loaded.RedirectURIs, []string{callback}) {
+		t.Fatal("unexpected metadata after MCP patch", err)
+	}
 	if toolStatus(t, mcpCall(t, f, token, "delete_client", map[string]any{"id": client})) != 204 {
 		t.Fatal("tool mutation failed")
 	}
@@ -230,6 +243,13 @@ func TestMCPToolParityAndPermissions(t *testing.T) {
 	}
 	if toolStatus(t, mcpCall(t, f, userToken, "revoke_grant", map[string]any{"id": grant.ID})) != 404 {
 		t.Fatal("grant ownership bypass")
+	}
+	userID := strconv.FormatUint(uint64(user.ID), 10)
+	if result := mcpCall(t, f, token, "ban_user", map[string]any{"id": userID, "duration": "24h"}); toolStatus(t, result) != 204 {
+		t.Fatal(result)
+	}
+	if result := mcpCall(t, f, token, "ban_user", map[string]any{"id": userID, "until": time.Now().Add(time.Hour).Format(time.RFC3339)}); toolStatus(t, result) != 204 {
+		t.Fatal(result)
 	}
 	if toolStatus(t, mcpCall(t, f, token, "revoke_grant", map[string]any{"id": grant.ID})) != 204 || mcpRequest(t, f.router, token, "tools/list", nil).Code != 401 {
 		t.Fatal("revocation ineffective")

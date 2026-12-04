@@ -58,7 +58,7 @@ function logo(row: Record<string, any>) {
   return `/applications/${encodeURIComponent(row.id)}/logo`
 }
 function showLogo(row: Record<string, any>, column: string) {
-  return clients.value && column === 'name' && !row.dynamic
+  return clients.value && column === 'name' && row.has_logo
 }
 function canEdit(row: Record<string, any>) {
   return !applications.value || (clients.value && !row.dynamic)

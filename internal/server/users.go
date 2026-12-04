@@ -18,17 +18,32 @@ func userID(c *gin.Context) (uint, error) {
 
 func (s *Server) apiBanUser(c *gin.Context) {
 	var in struct {
-		Until time.Time `json:"until"`
+		Until    *time.Time `json:"until"`
+		Duration *string    `json:"duration"`
 	}
 	if err := bindJSON(c, &in); err != nil {
 		s.fail(c, err)
 		return
 	}
-	if !in.Until.After(time.Now().UTC()) {
+	if (in.Until == nil) == (in.Duration == nil) {
+		s.fail(c, fmt.Errorf("%w: provide exactly one of until or duration", errBadRequest))
+		return
+	}
+	now := time.Now().UTC()
+	until := in.Until
+	if in.Duration != nil {
+		duration, err := time.ParseDuration(*in.Duration)
+		if err != nil || duration <= 0 {
+			s.fail(c, fmt.Errorf("%w: duration must be positive, such as 24h or 30m", errBadRequest))
+			return
+		}
+		until = new(now.Add(duration))
+	}
+	if !until.After(now) {
 		s.fail(c, fmt.Errorf("%w: expiry must be in the future", errBadRequest))
 		return
 	}
-	s.changeBan(c, &in.Until)
+	s.changeBan(c, until)
 }
 
 func (s *Server) apiUnbanUser(c *gin.Context) { s.changeBan(c, nil) }

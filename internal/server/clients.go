@@ -31,11 +31,20 @@ func digest(value string) string {
 var supportedScopes = []string{"openid", "profile", "email", "offline_access", mcpScope}
 
 type clientInput struct {
-	Name         string   `json:"name"`
-	Homepage     string   `json:"homepage"`
-	Logo         string   `json:"logo"`
-	RedirectURIs []string `json:"redirect_uris"`
-	Public       bool     `json:"public"`
+	Name         *string   `json:"name"`
+	Homepage     *string   `json:"homepage"`
+	Logo         *string   `json:"logo"`
+	RedirectURIs *[]string `json:"redirect_uris"`
+	Public       bool      `json:"public"`
+}
+
+type clientView struct {
+	store.OAuthClient
+	HasLogo bool `json:"has_logo"`
+}
+
+func viewClient(client store.OAuthClient) clientView {
+	return clientView{OAuthClient: client, HasLogo: len(client.Logo) > 0}
 }
 
 func validAppURL(raw string) bool {
@@ -58,29 +67,66 @@ func validAppURL(raw string) bool {
 	return err == nil && ip.Zone() == "" && ip.IsPrivate()
 }
 
-func clientFields(in clientInput, previous store.OAuthClient) (store.OAuthClient, error) {
-	if strings.TrimSpace(in.Name) == "" || len(in.Name) > 100 || !validAppURL(in.Homepage) || len(in.RedirectURIs) == 0 || len(in.RedirectURIs) > 20 {
-		return store.OAuthClient{}, fmt.Errorf("%w: name, homepage and 1–20 callback URLs are required", errBadRequest)
-	}
-	previous.Name, previous.Homepage, previous.RedirectURIs = strings.TrimSpace(in.Name), in.Homepage, slices.Clone(in.RedirectURIs)
-	if in.Logo != "" {
-		logo, err := base64.StdEncoding.DecodeString(in.Logo)
-		if err != nil || len(logo) > 512*1024 {
-			return store.OAuthClient{}, fmt.Errorf("%w: logo must be a PNG or JPEG up to 512 KiB", errBadRequest)
+func (in clientInput) apply(client *store.OAuthClient) ([]string, error) {
+	var columns []string
+	if in.Name != nil {
+		name := strings.TrimSpace(*in.Name)
+		if name == "" || len(*in.Name) > 100 {
+			return nil, fmt.Errorf("%w: name must be nonempty and at most 100 bytes", errBadRequest)
 		}
-		cfg, format, err := image.DecodeConfig(bytes.NewReader(logo))
-		if err != nil || cfg.Width > 1024 || cfg.Height > 1024 || cfg.Width < 1 || cfg.Height < 1 || (format != "png" && format != "jpeg") {
-			return store.OAuthClient{}, fmt.Errorf("%w: logo dimensions must be at most 1024 × 1024", errBadRequest)
-		}
-		if _, _, err := image.Decode(bytes.NewReader(logo)); err != nil {
-			return store.OAuthClient{}, fmt.Errorf("%w: invalid logo image", errBadRequest)
-		}
-		previous.Logo, previous.LogoType = logo, "image/"+format
+		client.Name = name
+		columns = append(columns, "name")
 	}
-	if len(previous.Logo) == 0 {
-		return store.OAuthClient{}, fmt.Errorf("%w: upload an application logo", errBadRequest)
+	if in.Homepage != nil {
+		if *in.Homepage != "" && !validAppURL(*in.Homepage) {
+			return nil, fmt.Errorf("%w: invalid homepage URL", errBadRequest)
+		}
+		client.Homepage = *in.Homepage
+		columns = append(columns, "homepage")
 	}
-	return previous, nil
+	if in.RedirectURIs != nil {
+		if len(*in.RedirectURIs) == 0 || len(*in.RedirectURIs) > 20 {
+			return nil, fmt.Errorf("%w: 1–20 callback URLs are required", errBadRequest)
+		}
+		client.RedirectURIs = slices.Clone(*in.RedirectURIs)
+		columns = append(columns, "redirect_uris")
+	}
+	if in.Logo != nil && *in.Logo != "" {
+		if err := setClientLogo(client, *in.Logo); err != nil {
+			return nil, err
+		}
+		columns = append(columns, "logo", "logo_type")
+	}
+	return columns, nil
+}
+
+func setClientLogo(client *store.OAuthClient, value string) error {
+	var declaredType string
+	if dataURL, ok := strings.CutPrefix(value, "data:"); ok {
+		metadata, encoded, _ := strings.Cut(dataURL, ",")
+		mediaType, valid := strings.CutSuffix(metadata, ";base64")
+		if !valid || (mediaType != "image/png" && mediaType != "image/jpeg") {
+			return fmt.Errorf("%w: logo data URL must declare base64 PNG or JPEG", errBadRequest)
+		}
+		declaredType, value = mediaType, encoded
+	}
+	logo, err := base64.StdEncoding.DecodeString(value)
+	if err != nil || len(logo) > 512*1024 {
+		return fmt.Errorf("%w: logo must be a PNG or JPEG up to 512 KiB", errBadRequest)
+	}
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(logo))
+	if err != nil || cfg.Width > 1024 || cfg.Height > 1024 || cfg.Width < 1 || cfg.Height < 1 || (format != "png" && format != "jpeg") {
+		return fmt.Errorf("%w: logo must be a PNG or JPEG up to 1024 × 1024 pixels", errBadRequest)
+	}
+	mediaType := "image/" + format
+	if declaredType != "" && declaredType != mediaType {
+		return fmt.Errorf("%w: logo image does not match its declared media type", errBadRequest)
+	}
+	if _, _, err := image.Decode(bytes.NewReader(logo)); err != nil {
+		return fmt.Errorf("%w: invalid logo image", errBadRequest)
+	}
+	client.Logo, client.LogoType = logo, mediaType
+	return nil
 }
 
 func (s *Server) apiClients(c *gin.Context) {
@@ -90,10 +136,10 @@ func (s *Server) apiClients(c *gin.Context) {
 		return
 	}
 	id, _ := auth.FromContext(c.Request.Context())
-	visible := []store.OAuthClient{}
+	visible := []clientView{}
 	for _, client := range clients {
 		if id.Role == store.RoleAdmin || client.OwnerID == id.User.ID {
-			visible = append(visible, client)
+			visible = append(visible, viewClient(client))
 		}
 	}
 	c.JSON(http.StatusOK, gin.H{"clients": visible})
@@ -105,8 +151,12 @@ func (s *Server) apiCreateClient(c *gin.Context) {
 		s.fail(c, err)
 		return
 	}
-	client, err := clientFields(in, store.OAuthClient{})
-	if err != nil {
+	if in.Name == nil || in.RedirectURIs == nil {
+		s.fail(c, fmt.Errorf("%w: name and redirect_uris are required", errBadRequest))
+		return
+	}
+	var client store.OAuthClient
+	if _, err := in.apply(&client); err != nil {
 		s.fail(c, err)
 		return
 	}
@@ -123,7 +173,7 @@ func (s *Server) apiCreateClient(c *gin.Context) {
 		return
 	}
 	c.Header("Cache-Control", "no-store")
-	c.JSON(http.StatusCreated, gin.H{"client": client, "client_secret": secret})
+	c.JSON(http.StatusCreated, gin.H{"client": viewClient(client), "client_secret": secret})
 }
 
 func (s *Server) ownedClient(c *gin.Context) (store.OAuthClient, bool) {
@@ -154,16 +204,24 @@ func (s *Server) apiUpdateClient(c *gin.Context) {
 		s.fail(c, err)
 		return
 	}
-	client, err := clientFields(in, client)
+	columns, err := in.apply(&client)
 	if err != nil {
 		s.fail(c, err)
 		return
 	}
-	if err := s.store.UpdateOAuthClient(c.Request.Context(), client); err != nil {
-		s.fail(c, err)
-		return
+	if len(columns) > 0 {
+		ctx := c.Request.Context()
+		if err := s.store.UpdateOAuthClient(ctx, client, columns); err != nil {
+			s.fail(c, err)
+			return
+		}
+		client, err = s.store.OAuthClientByID(ctx, client.ID)
+		if err != nil {
+			s.fail(c, err)
+			return
+		}
 	}
-	c.JSON(http.StatusOK, client)
+	c.JSON(http.StatusOK, viewClient(client))
 }
 
 func (s *Server) apiClientSecrets(c *gin.Context) {
@@ -194,7 +252,7 @@ func (s *Server) apiAddClientSecret(c *gin.Context) {
 		return
 	}
 	c.Header("Cache-Control", "no-store")
-	c.JSON(http.StatusCreated, gin.H{"client": client, "client_secret": secret})
+	c.JSON(http.StatusCreated, gin.H{"client": viewClient(client), "client_secret": secret})
 }
 
 func (s *Server) apiDeleteClientSecret(c *gin.Context) {
@@ -228,7 +286,7 @@ func (s *Server) apiDeleteClient(c *gin.Context) {
 
 func (s *Server) clientLogo(c *gin.Context) {
 	client, err := s.store.OAuthClientByID(c.Request.Context(), c.Param("id"))
-	if err != nil {
+	if err != nil || len(client.Logo) == 0 {
 		c.Status(http.StatusNotFound)
 		return
 	}
