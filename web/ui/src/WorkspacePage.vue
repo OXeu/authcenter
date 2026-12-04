@@ -70,11 +70,11 @@ const secretsTitle = computed(() => `${msg('apps.secrets')}: ${state.secretsOf?.
 onMounted(refresh)
 </script>
 <template>
-  <section class="card space-y-4">
-    <p v-if="applications" class="text-sm text-muted-foreground">
+  <section class="card management-card">
+    <p v-if="applications" class="management-description">
       {{ msg('apps.description') }}
     </p>
-    <div class="flex flex-wrap items-center gap-2">
+    <div class="management-toolbar">
       <template v-if="applications">
         <Button
           :data-active="clients"
@@ -97,7 +97,7 @@ onMounted(refresh)
           {{ msg('apps.grants') }}
         </Button>
       </template>
-      <div class="ml-auto flex flex-wrap gap-2">
+      <div class="management-toolbar-actions">
         <Button :disabled="state.busy" @click="refresh" variant="secondary">
           {{ msg('common.refresh') }}
         </Button>
@@ -123,12 +123,12 @@ onMounted(refresh)
                 alt=""
                 width="32"
                 height="32"
-                class="mb-2 rounded-sm"
+                class="application-logo"
               />
-              <span class="whitespace-pre-wrap break-all">{{ cell(row, column) }}</span>
+              <span class="management-cell-text">{{ cell(row, column) }}</span>
             </td>
             <td :data-label="msg('common.actions')">
-              <div class="flex flex-wrap items-center gap-1">
+              <div class="management-row-actions">
                 <DropdownMenu
                   v-if="choiceEditor"
                   :disabled="state.busy"
@@ -175,7 +175,7 @@ onMounted(refresh)
         </tbody>
       </table>
     </div>
-    <p v-if="!state.busy && !state.rows.length" class="px-3 py-2 text-sm text-muted-foreground">
+    <p v-if="!state.busy && !state.rows.length" class="management-empty">
       {{ msg('apps.empty') }}
     </p>
   </section>
@@ -187,7 +187,7 @@ onMounted(refresh)
     :close-label="msg('common.close')"
     @close="closeSecrets"
   >
-    <div class="space-y-3">
+    <div class="application-secrets">
       <table class="table" :aria-label="msg('apps.secrets')" :aria-busy="state.busy">
         <thead>
           <tr>
@@ -212,7 +212,7 @@ onMounted(refresh)
           </tr>
         </tbody>
       </table>
-      <div class="flex flex-wrap justify-end gap-2">
+      <div class="dialog-actions">
         <Button :disabled="state.busy" @click="createSecret" variant="primary">
           {{ msg('apps.addSecret') }}
         </Button>

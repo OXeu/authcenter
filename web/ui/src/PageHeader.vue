@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import Button from '@oxeu/center-common/ui/Button.vue'
 import DropdownMenu from '@oxeu/center-common/ui/DropdownMenu.vue'
+import Icon from '@oxeu/center-common/ui/Icon.vue'
 import NavigationLink from '@oxeu/center-common/ui/NavigationLink.vue'
 import WorkspaceShell from '@oxeu/center-common/ui/WorkspaceShell.vue'
 import { navigateDocument } from '@oxeu/center-common/ui/navigation.ts'
@@ -32,18 +33,18 @@ const brandIcon = {
   srcset: '/static/brand/icon-64.webp 2x, /static/brand/icon-128.webp 4x',
 }
 const themeLabel = computed(() => msg(props.theme === 'dark' ? 'theme.toLight' : 'theme.toDark'))
-const themeIcon = computed(() => (props.theme === 'dark' ? 'ri-moon-line' : 'ri-sun-line'))
+const themeIcon = computed(() => (props.theme === 'dark' ? 'moon-line' : 'sun-line'))
 const docsPages = [
-  { page: 'index', href: '/docs/', label: 'docs.overview', icon: 'ri-book-open-line' },
-  { page: 'api', href: '/docs/api', label: 'docs.api', icon: 'ri-code-s-slash-line' },
-  { page: 'mcp', href: '/docs/mcp', label: 'docs.mcp', icon: 'ri-plug-line' },
+  { page: 'index', href: '/docs/', label: 'docs.overview', icon: 'book-open-line' },
+  { page: 'api', href: '/docs/api', label: 'docs.api', icon: 'code-s-slash-line' },
+  { page: 'mcp', href: '/docs/mcp', label: 'docs.mcp', icon: 'plug-line' },
   {
     page: 'configuration',
     href: '/docs/configuration',
     label: 'docs.configuration',
-    icon: 'ri-equalizer-line',
+    icon: 'equalizer-line',
   },
-  { page: 'security', href: '/docs/security', label: 'docs.security', icon: 'ri-shield-line' },
+  { page: 'security', href: '/docs/security', label: 'docs.security', icon: 'shield-line' },
 ]
 const currentDoc = computed(() => data.docPage ?? 'index')
 const secondaryLinks = computed(() =>
@@ -60,7 +61,7 @@ const links = computed(() => {
   const applications = {
     href: '/applications',
     label: msg('title.applications'),
-    icon: 'ri-apps-2-line',
+    icon: 'apps-2-line',
     current: data.page === 'applications',
   }
   return [
@@ -70,7 +71,7 @@ const links = computed(() => {
           {
             href: '/users',
             label: msg('nav.users'),
-            icon: 'ri-group-line',
+            icon: 'group-line',
             current: data.page === 'users',
           },
         ]
@@ -78,7 +79,7 @@ const links = computed(() => {
     {
       href: '/docs/',
       label: msg('nav.docs'),
-      icon: 'ri-book-open-line',
+      icon: 'book-open-line',
       current: mode.value === 'docs',
     },
   ]
@@ -118,9 +119,7 @@ async function logout(): Promise<void> {
 </script>
 
 <template>
-  <NavigationLink class="sr-only focus:not-sr-only" href="#main">{{
-    msg('nav.skip')
-  }}</NavigationLink>
+  <NavigationLink class="skip-link" href="#main">{{ msg('nav.skip') }}</NavigationLink>
   <WorkspaceShell
     :mode="mode"
     :links="links"
@@ -139,7 +138,7 @@ async function logout(): Promise<void> {
           :srcset="brandIcon.srcset"
           width="32"
           height="32"
-          class="shrink-0 rounded-md"
+          class="brand-image"
           alt=""
         />
         <span>{{ msg('app.name') }}</span>
@@ -155,7 +154,7 @@ async function logout(): Promise<void> {
         :icon="themeIcon"
       />
       <DropdownMenu :label="data.languageLabel" compact>
-        <template #trigger><i class="ri-global-line" aria-hidden="true"></i></template>
+        <template #trigger><Icon name="global-line" /></template>
         <Button
           v-for="language in data.languages"
           :key="language.tag"
@@ -182,12 +181,12 @@ async function logout(): Promise<void> {
               @error="avatarFailed = true"
             />
             <span v-else-if="avatarInitial" aria-hidden="true">{{ avatarInitial }}</span>
-            <i v-else class="ri-user-line" aria-hidden="true"></i>
+            <Icon v-else name="user-line" />
           </div>
         </template>
-        <div class="w-56 max-w-full">
-          <div class="flex items-center gap-3 px-2.5 py-2">
-            <div class="user-avatar h-10 w-10" role="img" :aria-label="identityLabel">
+        <div class="account-menu">
+          <div class="account-menu-profile">
+            <div class="user-avatar account-menu-avatar" role="img" :aria-label="identityLabel">
               <img
                 v-if="showAvatar"
                 :src="avatarSource"
@@ -197,14 +196,14 @@ async function logout(): Promise<void> {
                 @error="avatarFailed = true"
               />
               <span v-else-if="avatarInitial" aria-hidden="true">{{ avatarInitial }}</span>
-              <i v-else class="ri-user-line" aria-hidden="true"></i>
+              <Icon v-else name="user-line" />
             </div>
-            <div class="min-w-0 space-y-1">
-              <p class="break-words font-semibold">{{ data.me.name }}</p>
-              <p class="text-xs text-muted-foreground">{{ roleLabel }}</p>
+            <div class="account-menu-identity">
+              <p class="account-menu-name">{{ data.me.name }}</p>
+              <p class="account-menu-role">{{ roleLabel }}</p>
             </div>
           </div>
-          <div class="border-t border-divider py-1">
+          <div class="account-menu-links">
             <Button
               href="/account"
               :aria-current="data.page === 'account' ? 'page' : undefined"
@@ -213,7 +212,7 @@ async function logout(): Promise<void> {
               block
               align="start"
               content="icon-text"
-              icon="ri-shield-user-line"
+              icon="shield-user-line"
             >
               {{ msg('nav.account') }}
             </Button>
@@ -225,7 +224,7 @@ async function logout(): Promise<void> {
               block
               align="start"
               content="icon-text"
-              icon="ri-key-line"
+              icon="key-line"
             >
               {{ msg('nav.keys') }}
             </Button>
@@ -238,7 +237,7 @@ async function logout(): Promise<void> {
               block
               align="start"
               content="icon-text"
-              icon="ri-group-line"
+              icon="group-line"
             >
               {{ msg('nav.users') }}
             </Button>
@@ -251,12 +250,12 @@ async function logout(): Promise<void> {
               block
               align="start"
               content="icon-text"
-              icon="ri-settings-3-line"
+              icon="settings-3-line"
             >
               {{ msg('nav.settings') }}
             </Button>
           </div>
-          <div class="border-t border-divider pt-1">
+          <div class="account-menu-sign-out">
             <DangerActionButton :action="signOutAction" :disabled="form.busy" />
           </div>
         </div>
@@ -267,8 +266,8 @@ async function logout(): Promise<void> {
         {{ msg('docs.raw') }}
       </NavigationLink>
     </template>
-    <div v-if="mode !== 'docs'" id="main" tabindex="-1" class="grid w-full min-w-0 gap-3.5">
-      <h1 v-if="mode === 'workspace'" class="break-words text-xl font-semibold tracking-tight">
+    <div v-if="mode !== 'docs'" id="main" tabindex="-1" class="page-content">
+      <h1 v-if="mode === 'workspace'" class="page-heading">
         {{ title }}
       </h1>
       <slot />

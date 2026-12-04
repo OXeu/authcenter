@@ -48,24 +48,24 @@ async function upload(event: Event, key: string) {
     :expand-label="msg('drawer.expand')"
     @close="close"
   >
-    <form :id="formId" class="space-y-4" @submit.prevent="form.submit">
-      <figure v-if="form.image" class="space-y-2">
+    <form :id="formId" class="dialog-form" @submit.prevent="form.submit">
+      <figure v-if="form.image" class="dialog-figure">
         <figcaption class="field">{{ form.image.caption }}</figcaption>
         <img
           :src="form.image.src"
           :alt="form.image.alt"
           width="256"
           height="256"
-          class="mx-auto h-auto max-w-full"
+          class="dialog-image"
         />
       </figure>
-      <p v-if="form.info" class="field whitespace-pre-wrap wrap-anywhere">{{ form.info }}</p>
+      <p v-if="form.info" class="field dialog-info">{{ form.info }}</p>
       <template v-if="!form.token">
         <div v-for="field in form.fields" :key="field.key" class="field">
           <label v-if="!field.multiOptions" :for="`${formId}-${field.key}`">{{
             msg(field.label)
           }}</label>
-          <fieldset v-if="field.multiOptions" :disabled="form.busy" class="space-y-2">
+          <fieldset v-if="field.multiOptions" :disabled="form.busy" class="dialog-options">
             <legend>{{ msg(field.label) }}</legend>
             <CheckboxField
               v-for="option in field.multiOptions"
@@ -146,9 +146,7 @@ async function upload(event: Event, key: string) {
       </template>
       <p v-if="form.token" class="field">
         {{ msg('apps.secretOnce') }}
-        <code class="rounded-md bg-muted p-3 whitespace-pre-wrap wrap-anywhere text-foreground">{{
-          form.token
-        }}</code>
+        <code class="dialog-token">{{ form.token }}</code>
       </p>
       <p v-if="form.validationError" class="field">{{ form.validationError }}</p>
     </form>

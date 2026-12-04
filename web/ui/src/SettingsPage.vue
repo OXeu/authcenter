@@ -94,9 +94,9 @@ async function refreshConfig() {
 onMounted(load)
 </script>
 <template>
-  <section class="card space-y-4">
-    <p class="text-sm text-muted-foreground">{{ msg('settings.help') }}</p>
-    <div class="flex flex-wrap items-center gap-2">
+  <section class="card management-card">
+    <p class="management-description">{{ msg('settings.help') }}</p>
+    <div class="management-toolbar">
       <Button :disabled="state.busy" @click="edit()" variant="primary">
         {{ msg('settings.configure') }}
       </Button>
@@ -122,9 +122,9 @@ onMounted(load)
           <tr v-for="item in state.items" :key="item.key">
             <td :data-label="msg('settings.key')">
               <p>{{ label(item) }}</p>
-              <code class="text-xs">{{ item.key }}</code>
+              <code class="setting-key">{{ item.key }}</code>
             </td>
-            <td class="break-all" :data-label="msg('settings.value')">{{ value(item) }}</td>
+            <td class="setting-value" :data-label="msg('settings.value')">{{ value(item) }}</td>
             <td :data-label="msg('settings.applies')">
               {{ msg(item.restart ? 'settings.restart' : 'settings.live') }}
             </td>

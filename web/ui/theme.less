@@ -1,0 +1,220 @@
+@import '@oxeu/center-common/ui/theme.less';
+
+@layer base {
+  :root:not([data-theme]):has(#app [data-theme='light']) {
+    color-scheme: light;
+  }
+}
+
+@layer components {
+  .authcenter-app {
+    background: var(--color-background);
+    color: var(--color-foreground);
+  }
+
+  .skip-link {
+    &:not(:focus) {
+      .visually-hidden();
+    }
+
+    &:focus {
+      position: fixed;
+      z-index: 50;
+      inset: 0.5rem auto auto 0.5rem;
+      padding: 0.25rem 0.5rem;
+      border-radius: var(--radius-md);
+      background: var(--color-card);
+    }
+  }
+
+  .brand-image {
+    flex-shrink: 0;
+    border-radius: var(--radius-md);
+  }
+
+  .account-menu {
+    width: 14rem;
+    max-width: 100%;
+  }
+
+  .account-menu-profile {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0.625rem;
+  }
+
+  .account-menu-avatar {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+
+  .account-menu-identity {
+    min-width: 0;
+  }
+
+  .account-menu-name {
+    overflow-wrap: break-word;
+    font-weight: 600;
+  }
+
+  .account-menu-role {
+    margin-block-start: 0.25rem;
+    color: var(--color-muted-foreground);
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+
+  .account-menu-links,
+  .account-menu-sign-out {
+    border-block-start: 1px solid var(--color-divider);
+    padding-block-start: 0.25rem;
+  }
+
+  .account-menu-links {
+    padding-block-end: 0.25rem;
+  }
+
+  .page-content,
+  .account-page {
+    display: grid;
+    gap: 0.875rem;
+  }
+
+  .page-content {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .page-heading {
+    overflow-wrap: break-word;
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+  }
+
+  .management-card > * + *,
+  .dialog-form > * + * {
+    margin-block-start: 1rem;
+  }
+
+  .account-card > * + *,
+  .application-secrets > * + * {
+    margin-block-start: 0.75rem;
+  }
+
+  .dialog-figure > * + *,
+  .dialog-options > * + * {
+    margin-block-start: 0.5rem;
+  }
+
+  .management-description,
+  .management-empty,
+  .account-description {
+    color: var(--color-muted-foreground);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+
+  .management-toolbar,
+  .management-toolbar-actions,
+  .management-row-actions,
+  .account-item,
+  .dialog-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .management-toolbar,
+  .management-row-actions,
+  .account-item {
+    align-items: center;
+  }
+
+  .management-toolbar-actions {
+    margin-inline-start: auto;
+  }
+
+  .account-device-name {
+    margin-inline-end: auto;
+  }
+
+  .management-row-actions {
+    gap: 0.25rem;
+  }
+
+  .management-empty {
+    padding: 0.5rem 0.75rem;
+  }
+
+  .application-logo {
+    margin-block-end: 0.5rem;
+    border-radius: var(--radius-sm);
+  }
+
+  .management-cell-text,
+  .dialog-info,
+  .dialog-token {
+    white-space: pre-wrap;
+  }
+
+  .management-cell-text,
+  .setting-value {
+    word-break: break-all;
+  }
+
+  .setting-key {
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+
+  .account-toolbar {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .account-heading {
+    font-weight: 600;
+  }
+
+  .account-items > li + li {
+    border-block-start: 1px solid var(--color-divider);
+  }
+
+  .account-item {
+    gap: 0.75rem;
+    padding-block: 0.5rem;
+
+    &:first-child {
+      padding-block-start: 0;
+    }
+
+    &:last-child {
+      padding-block-end: 0;
+    }
+  }
+
+  .account-email,
+  .account-device-name,
+  .dialog-info,
+  .dialog-token {
+    overflow-wrap: anywhere;
+  }
+
+  .dialog-actions {
+    justify-content: flex-end;
+  }
+
+  .dialog-image {
+    margin-inline: auto;
+  }
+
+  .dialog-token {
+    padding: 0.75rem;
+    border-radius: var(--radius-md);
+    background: var(--color-muted);
+    color: var(--color-foreground);
+  }
+}

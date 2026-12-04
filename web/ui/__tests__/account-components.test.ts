@@ -193,7 +193,12 @@ it('selects a verified primary email in a dialog and protects the current primar
     .mockResolvedValueOnce(
       reply({
         ...security,
-        emails: emails.map((address) => ({ ...address, primary: address.id === 2 })),
+        emails: emails.map(({ id, email, verified }) => ({
+          id,
+          email,
+          verified,
+          primary: id === 2,
+        })),
       }),
     )
   await wrapper.get('form').trigger('submit')

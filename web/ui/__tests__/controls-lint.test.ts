@@ -44,8 +44,6 @@ describe('dropdown overlay rules', () => {
   })
   it.each([
     'class="dropdown-panel static"',
-    'class="dropdown-panel sm:relative"',
-    'class="dropdown-panel sm:[position:static]"',
     'class="dropdown-panel contents"',
     'class="dropdown-panel" v-bind="panelProps"',
     'class="dropdown-panel" style="position: static"',
@@ -58,10 +56,8 @@ describe('dropdown overlay rules', () => {
   })
   it.each([
     '.dropdown-panel { position: static; }',
-    '@media (max-width: 639px) { .table .dropdown-content { @apply static mt-1; } }',
+    '@media (max-width: 639px) { .table .dropdown-content { position: static; } }',
     '.dropdown-options { position: relative !important; }',
-    '.dropdown-panel { @apply sm:sticky; }',
-    '.dropdown-panel { @apply sm:[position:static]; }',
     '.dropdown-panel { all: initial; }',
     '.dropdown-panel { display: contents; }',
   ])('rejects CSS overrides at every breakpoint: %s', (source) => {
@@ -82,7 +78,9 @@ describe('dropdown overlay rules', () => {
     ).toContain('dropdown-no-layout-toggle')
     expect(
       checkDropdownStyles(
-        readFileSync('.tmp/common/ui/theme.css', 'utf8') + readFileSync('web/ui/theme.css', 'utf8'),
+        readFileSync('.tmp/common/ui/theme.less', 'utf8') +
+          readFileSync('web/ui/theme.less', 'utf8'),
+        true,
         true,
       ),
     ).toEqual([])

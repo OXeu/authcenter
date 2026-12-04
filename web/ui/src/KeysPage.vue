@@ -17,9 +17,9 @@ function date(value: string | null) {
 onMounted(refresh)
 </script>
 <template>
-  <section class="card space-y-4">
-    <p class="text-sm text-muted-foreground">{{ msg('keys.description') }}</p>
-    <div class="flex flex-wrap items-center gap-2">
+  <section class="card management-card">
+    <p class="management-description">{{ msg('keys.description') }}</p>
+    <div class="management-toolbar">
       <Button :disabled="state.busy" @click="edit()" variant="primary">{{
         msg('common.create')
       }}</Button>
@@ -49,7 +49,7 @@ onMounted(refresh)
             <td :data-label="msg('keys.lastUsed')">{{ date(row.last_used_at) }}</td>
             <td :data-label="msg('keys.expires')">{{ date(row.expires_at) }}</td>
             <td :data-label="msg('common.actions')">
-              <div class="flex flex-wrap items-center gap-1">
+              <div class="management-row-actions">
                 <Button :disabled="state.busy" @click="edit(row)" variant="ghost">
                   {{ msg('common.edit') }}
                 </Button>
@@ -64,7 +64,7 @@ onMounted(refresh)
         </tbody>
       </table>
     </div>
-    <p v-if="!state.busy && !state.rows.length" class="px-3 py-2 text-sm text-muted-foreground">
+    <p v-if="!state.busy && !state.rows.length" class="management-empty">
       {{ msg('keys.empty') }}
     </p>
   </section>

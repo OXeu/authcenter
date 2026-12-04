@@ -10,7 +10,7 @@ Rules for anyone (human or model) changing authcenter. They are enforced where a
 - `internal/auth` — sessions, roles, CSRF and upstream OAuth provider adapter.
 - `center-common/oauth` — the shared RFC 6749 + OIDC client (discovery, PKCE, id_token verification, userinfo fallback).
 - `internal/server` — gin router, OAuth provider and management REST handlers, Go templates (`templates/shell/vue.html`), embedded static files.
-- `web/ui` — Vue 3 single-file components and Tailwind CSS; Vite Plus builds into `.tmp/ui`, embedded by root `assets.go`.
+- `web/ui` — Vue 3 single-file components and Less. Vite Plus builds into `.tmp/ui`, embedded by root `assets.go`.
 - `docs/commits.md` — the commit message rules (Conventional Commits 1.0.0 plus this repository's constraints).
 
 ## Commits
@@ -66,7 +66,7 @@ Shared `no-restricted-files` lint permits documentation only in top-level `docs/
    - Dropdowns use `DropdownMenu` or `DropdownSelect`.
    - Their panels use the shared `.dropdown-panel` fixed positioning and `useDropdownPosition`; opening a dropdown must not insert content into normal flow, resize surrounding content or change a parent's overflow.
    - Template and CSS lint reject custom panels and position overrides, including responsive overrides.
-3. **Reuse styles.** Use the `.card`, `.btn`, `.field`, `.input`, `.table`, `.badge` and `.tabs-trigger` classes in `web/ui/theme.css`. Avoid decorative wrappers and duplicate state markup.
+3. **Reuse styles.** Use the `.card`, `.btn`, `.field`, `.input`, `.table`, `.badge` and `.tabs-trigger` classes from `@oxeu/center-common/ui/theme.less`. Add app styles in `web/ui/theme.less` and omit `outline-offset`. Avoid decorative wrappers and duplicate state markup.
 4. **Messages are toasts.**
 
    - Use `notify()` from `web/ui/src/toast.ts` or `page.report(err)`.
@@ -81,7 +81,7 @@ Shared `no-restricted-files` lint permits documentation only in top-level `docs/
 6. **Template checks.** Oxlint JS plugins receive script ASTs, not Vue template nodes. `tools/oxlint/templates.ts`, exercised against every SFC by Vitest, checks dialog-only inputs, inline messages/icons, unsafe HTML/URLs, unprotected new-tab links, raw DOM expressions, control names and expression length. These checks are deliberately separate from Oxlint; they are not a full accessibility audit. Review keyboard behavior and labels as well.
 7. **Short templates.** Directive expressions are at most 50 characters. Move behavior and complex conditions to named functions or computed state. Component files stay below 400 nonblank lines.
 8. **Translations.** Components use `msg(id, vars)` from `web/ui/src/i18n.ts`. Both English and Chinese catalogs in `internal/i18n/locales` contain every ID; the same catalogs supply frontend fallbacks and Go page messages. Keep `/language?lang=` and the header language menu. Do not retranslate server flash text.
-9. **Icons.** Use Remix Icon classes with `aria-hidden="true"`. No SVG markup or emoji in templates. The favicon and vendored icon font remain static assets.
+9. **Icons.** Use `@oxeu/center-common/ui/Icon.vue` or pass a name from its registry to a shared control. The shared component hides decorative icons from assistive technology. Keep SVG markup and emoji out of templates. The favicon remains a static asset.
 10. **Types and formatting.**
 
     - JavaScript/TypeScript scripts must use `.ts`; every Vue script block must use `lang="ts"`.

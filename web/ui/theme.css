@@ -1,8 +1,0 @@
-@import '@oxeu/center-common/ui/theme.css';
-@source '../../.tmp/common/ui';
-
-@layer base {
-  :root:not([data-theme]):has(#app [data-theme='light']) {
-    color-scheme: light;
-  }
-}

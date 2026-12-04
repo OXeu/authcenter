@@ -128,26 +128,36 @@ describe('icon button label lengths', () => {
     'zh-CN': { short: '一二三四', long: '一二三四五' },
   }
   it.each(['一二三四', '1234567890', 'Light mode', ''])('accepts boundary text %s', (label) => {
-    expect(checkIconLabels(`<button><i />${label}</button>`, '', catalogs)).toEqual([])
+    expect(
+      checkIconLabels(`<button><Icon name="add-line" />${label}</button>`, '', catalogs),
+    ).toEqual([])
   })
   it.each(['一二三四五', '12345678901', '中abcd', 'Save changes'])(
     'rejects long text %s',
     (label) => {
       expect(
-        checkIconLabels(`<button><i />${label}</button>`, '', catalogs).some((error) =>
-          error.startsWith('icon-button-label-too-long'),
+        checkIconLabels(`<button><Icon name="add-line" />${label}</button>`, '', catalogs).some(
+          (error) => error.startsWith('icon-button-label-too-long'),
         ),
       ).toBe(true)
     },
   )
   it('checks all translations and computed branches', () => {
     const script = "const label = computed(() => msg(dark ? 'short' : 'long'))"
-    expect(checkIconLabels('<button><i />{{ label }}</button>', script, catalogs)).toHaveLength(2)
-    expect(checkIconLabels('<button><i />{{ msg("short") }}</button>', '', catalogs)).toEqual([])
+    expect(
+      checkIconLabels('<button><Icon name="add-line" />{{ label }}</button>', script, catalogs),
+    ).toHaveLength(2)
+    expect(
+      checkIconLabels('<button><Icon name="add-line" />{{ msg("short") }}</button>', '', catalogs),
+    ).toEqual([])
   })
   it('counts combined nested text, whitespace and punctuation', () => {
     expect(
-      checkIconLabels('<button><i /><span>Save</span> changes!</button>', '', catalogs),
+      checkIconLabels(
+        '<button><Icon name="add-line" /><span>Save</span> changes!</button>',
+        '',
+        catalogs,
+      ),
     ).toHaveLength(2)
   })
   it('checks explicit icon buttons and rejects unresolved text', () => {
@@ -162,7 +172,7 @@ describe('icon button label lengths', () => {
   it('allows icon-only accessibility labels and ordinary text buttons', () => {
     expect(
       checkIconLabels(
-        '<button aria-label="A long accessible description"><i /></button>',
+        '<button aria-label="A long accessible description"><Icon name="add-line" /></button>',
         '',
         catalogs,
       ),

@@ -31,7 +31,7 @@ onMounted(() => {
 })
 </script>
 <template>
-  <div :data-theme="theme" class="bg-background text-foreground">
+  <div :data-theme="theme" class="authcenter-app">
     <ToastViewport />
     <PageHeader :data="data" :msg="msg" :title="title" :theme="theme" @toggle-theme="toggleTheme">
       <LoginPanel v-if="data.page === 'login'" :data="data" :page="page" />
