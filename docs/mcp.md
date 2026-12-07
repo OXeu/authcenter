@@ -41,21 +41,25 @@ curl -fsS "$AUTH_URL/mcp" \
 | ---------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | 发现       | `GET /.well-known/oauth-protected-resource/mcp`                        | 无需认证。返回资源地址和授权服务器                                                                              |
 | 动态注册   | `POST /oauth/register`，`Content-Type: application/json`               | `redirect_uris` 必填，含 1–20 个字符串。其他字段见下表                                                          |
-| 浏览器授权 | `GET /oauth/authorize`                                                 | 提交 `client_id`、已登记的完整 `redirect_uri`、`resource`、S256 challenge 和 `state`。scope 默认 `mcp`          |
+| 浏览器授权 | `GET /oauth/authorize`                                                 | 提交 `client_id`、已登记的完整 `redirect_uri`、`resource`、S256 challenge 和 `state`。scope 默认 `mcp offline_access`（未启用刷新时仅为 `mcp`） |
 | 换取令牌   | `POST /oauth/token`，`Content-Type: application/x-www-form-urlencoded` | 公开客户端提交 `client_id`、`grant_type=authorization_code`、`code`、`code_verifier`、原回调和相同的 `resource` |
-| 刷新       | `POST /oauth/token`                                                    | 使用 `grant_type=refresh_token` 和 `refresh_token`，继续携带相同的 `resource`                                   |
+| 刷新       | `POST /oauth/token`                                                    | 使用 `grant_type=refresh_token` 和 `refresh_token`，可省略 `resource`，提供时必须与原授权一致                     |
 
-`resource` 须为实例公网地址加 `/mcp`。客户端须核对回调的 `state` 和 `iss`。需要刷新令牌时，注册时加入 `refresh_token`，授权时请求 `mcp offline_access`。也可以预先在“应用”注册客户端。机密客户端换码还需客户端密钥。
+`resource` 须为实例公网地址加 `/mcp`。客户端须核对回调的 `state` 和 `iss`。也可以预先在“应用”注册客户端，机密客户端换码或刷新还需客户端密钥。
+
+支持 `offline_access` 的客户端即使仅请求 `scope=mcp` 也会收到刷新令牌。MCP access token 有效期为 30 天（`expires_in: 2592000`），刷新令牌有效期为 90 天。每次成功刷新都会轮换刷新令牌并将其有效期重新延长至 90 天。
+
+刷新时保留原授权的资源绑定，MCP 令牌不能用于 `/oauth/userinfo`。客户端应串行刷新并保存新令牌，重放已使用的刷新令牌会撤销相关授权。
 
 动态注册的最小请求体为 `{"redirect_uris":["cursor://anysphere.cursor-mcp/oauth/callback"]}`。成功返回 201，响应含 `client_id`、实际授权范围及以下字段。
 
 | 可选字段                     | 默认值与可用值                                     |
 | ---------------------------- | -------------------------------------------------- |
 | `client_name`                | `MCP client`，原值最多 128 字节                    |
-| `grant_types`                | `["authorization_code"]`，可追加 `"refresh_token"` |
+| `grant_types`                | 默认 `["authorization_code", "refresh_token"]`，仅指定 `["authorization_code"]` 可关闭刷新 |
 | `response_types`             | `["code"]`                                         |
 | `token_endpoint_auth_method` | `"none"`                                           |
-| `scope`                      | `"mcp"`。注册刷新能力时默认 `"mcp offline_access"` |
+| `scope`                      | 默认 `"mcp offline_access"`。启用刷新时自动补充 `offline_access`；关闭刷新时仅允许 `mcp` |
 
 注册原样保存回调字符串，接受客户端自定义协议。动态注册记录独立于应用列表，最后一份有效授权被撤销时会被清理。客户端遇到 `invalid_client` 时可重新连接并认证。
 

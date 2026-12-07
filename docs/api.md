@@ -170,7 +170,11 @@ curl -fsS "$AUTH_URL/oauth/token" \
 
 `userinfo` 总是返回字符串 `sub` 和数字 `id`。按授权范围返回 `name`、`picture`、`avatar_url`、`email` 和 `email_verified`。
 
-授权码 5 分钟有效且只能使用一次，access token 有效期为 1 小时。授予 `offline_access` 后才返回刷新令牌。刷新令牌系列最长 30 天，每次刷新都会轮换，请串行刷新并保存新值。重放已使用的授权码或刷新令牌会撤销相关授权。
+授权码 5 分钟有效且只能使用一次。普通 OAuth/OIDC access token 有效期为 1 小时（`expires_in: 3600`），绑定 MCP 资源的 access token 有效期为 30 天（`expires_in: 2592000`）。
+
+普通 OAuth/OIDC 授予 `offline_access` 后才返回刷新令牌。MCP 客户端支持 `offline_access` 时，即使仅请求 `scope=mcp` 也会收到刷新令牌。MCP 动态注册默认启用刷新，显式仅指定 `authorization_code` 可关闭刷新。
+
+刷新令牌有效期为 90 天，每次成功刷新都会轮换并重新延长有效期至 90 天。客户端应串行刷新并保存新值。刷新 MCP 令牌时可省略 `resource`，提供时必须与原授权一致，刷新后保留资源绑定。重放已使用的授权码或刷新令牌会撤销相关授权。
 
 ## 常见状态码
 
