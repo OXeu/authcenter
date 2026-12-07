@@ -14,13 +14,14 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"gorm.io/gorm"
 
 	"github.com/OXeu/authcenter/internal/store"
 )
 
 func mcpAuthorization(t *testing.T, f *flows, client, verifier string) string {
 	t.Helper()
-	q := url.Values{"client_id": {client}, "response_type": {"code"}, "redirect_uri": {"http://localhost:3000/callback"}, "scope": {"mcp offline_access"}, "resource": {f.srv.mcpResource()}, "state": {"mcp-state"}, "code_challenge": {challengeFor(verifier)}, "code_challenge_method": {"S256"}}
+	q := url.Values{"client_id": {client}, "response_type": {"code"}, "redirect_uri": {"http://localhost:3000/callback"}, "scope": {"mcp"}, "resource": {f.srv.mcpResource()}, "state": {"mcp-state"}, "code_challenge": {challengeFor(verifier)}, "code_challenge_method": {"S256"}}
 	response := f.request("GET", "/oauth/authorize?"+q.Encode(), nil)
 	if response.Code != 302 || !strings.HasPrefix(response.Header().Get("Location"), "/oauth/authorize?") {
 		t.Fatalf("authorize: %d %s", response.Code, response.Header().Get("Location"))
@@ -91,10 +92,68 @@ func toolStatus(t *testing.T, result map[string]any) int {
 	return int(result["structuredContent"].(map[string]any)["http_status"].(float64))
 }
 
+func tokenTestDB(t *testing.T, f *flows) *gorm.DB {
+	t.Helper()
+	dialect, err := databaseDialector(f.srv.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := gorm.Open(dialect)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := pool.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return db
+}
+
+func assertTokenLifetimes(t *testing.T, db *gorm.DB, tokens map[string]any, ttl time.Duration) store.OAuthToken {
+	t.Helper()
+	if tokens["expires_in"] != ttl.Seconds() {
+		t.Fatalf("expires_in = %v, want %v", tokens["expires_in"], ttl.Seconds())
+	}
+	access, ok := tokens["access_token"].(string)
+	if !ok || access == "" {
+		t.Fatal("missing access token")
+	}
+	refresh, ok := tokens["refresh_token"].(string)
+	if !ok || refresh == "" {
+		t.Fatal("missing refresh token")
+	}
+	var record store.OAuthToken
+	if err := db.WithContext(t.Context()).First(&record, "access_hash = ?", digest(access)).Error; err != nil {
+		t.Fatal(err)
+	}
+	if record.RefreshHash == nil || *record.RefreshHash != digest(refresh) {
+		t.Fatal("refresh token was not persisted")
+	}
+	for _, expiry := range []struct {
+		name string
+		at   time.Time
+		ttl  time.Duration
+	}{
+		{"access", record.ExpiresAt, ttl},
+		{"refresh", record.RefreshExpiresAt, 90 * 24 * time.Hour},
+	} {
+		if remaining := time.Until(expiry.at); remaining < expiry.ttl-time.Minute || remaining > expiry.ttl {
+			t.Errorf("%s token lifetime = %v, want approximately %v", expiry.name, remaining, expiry.ttl)
+		}
+	}
+	return record
+}
+
 func TestMCPDiscoveryAndOAuthResourceBinding(t *testing.T) {
-	f := newFlows(t)
+	f := signedInAdministrator(t)
+	db := tokenTestDB(t, f)
 	response := mcpRequest(t, f.router, "", "tools/list", map[string]any{})
-	if response.Code != 401 || !strings.Contains(response.Header().Get("WWW-Authenticate"), `resource_metadata="http://cc.test/.well-known/oauth-protected-resource/mcp"`) {
+	if response.Code != 401 || !strings.Contains(response.Header().Get("WWW-Authenticate"), `resource_metadata="`+f.srv.cfg.PublicURL+`/.well-known/oauth-protected-resource/mcp"`) {
 		t.Fatal(response.Code, response.Header())
 	}
 	for _, path := range []string{"/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp"} {
@@ -120,9 +179,20 @@ func TestMCPDiscoveryAndOAuthResourceBinding(t *testing.T) {
 		}
 	}
 	legacy := exchange(t, f, client, secret, issueCode(t, f, client, ""), "")
+	assertTokenLifetimes(t, db, legacy, time.Hour)
 	if mcpRequest(t, f.router, legacy["access_token"].(string), "tools/list", nil).Code != 401 {
 		t.Fatal("userinfo token accepted for MCP")
 	}
+	legacyRefresh := url.Values{"client_id": {client}, "client_secret": {secret}, "grant_type": {"refresh_token"}, "refresh_token": {legacy["refresh_token"].(string)}, "resource": {f.srv.mcpResource()}}
+	if response := tokenRequest(f.router, legacyRefresh); response.Code != 400 || responseJSON(t, response)["error"] != "invalid_grant" {
+		t.Fatal("refresh attached an MCP resource to an ordinary grant")
+	}
+	legacyRefresh.Del("resource")
+	legacyRotated := tokenRequest(f.router, legacyRefresh)
+	if legacyRotated.Code != 200 {
+		t.Fatal("ordinary OAuth refresh failed", legacyRotated.Code)
+	}
+	assertTokenLifetimes(t, db, responseJSON(t, legacyRotated), time.Hour)
 	verifier := strings.Repeat("v", 43)
 	code := mcpAuthorization(t, f, client, verifier)
 	values := url.Values{"client_id": {client}, "client_secret": {secret}, "grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {"http://localhost:3000/callback"}, "code_verifier": {verifier}}
@@ -135,6 +205,7 @@ func TestMCPDiscoveryAndOAuthResourceBinding(t *testing.T) {
 	}
 	values.Set("resource", f.srv.mcpResource())
 	tokens := responseJSON(t, tokenRequest(f.router, values))
+	record := assertTokenLifetimes(t, db, tokens, 30*24*time.Hour)
 	access := tokens["access_token"].(string)
 	if userinfoStatus(f.router, access) != 401 {
 		t.Fatal("MCP token accepted by userinfo")
@@ -143,13 +214,44 @@ func TestMCPDiscoveryAndOAuthResourceBinding(t *testing.T) {
 		t.Fatal("valid MCP token rejected")
 	}
 	refresh := url.Values{"client_id": {client}, "client_secret": {secret}, "grant_type": {"refresh_token"}, "refresh_token": {tokens["refresh_token"].(string)}}
-	if tokenRequest(f.router, refresh).Code != 400 {
-		t.Fatal("refresh lost resource binding")
-	}
-	refresh.Set("resource", f.srv.mcpResource())
-	rotated := responseJSON(t, tokenRequest(f.router, refresh))
-	if mcpRequest(t, f.router, rotated["access_token"].(string), "tools/list", nil).Code != 200 {
-		t.Fatal("rotated token invalid")
+	for _, resource := range []string{"", f.srv.mcpResource()} {
+		now := time.Now().UTC()
+		if err := db.WithContext(t.Context()).Model(&record).Updates(map[string]any{"expires_at": now.Add(-time.Hour), "refresh_expires_at": now.Add(time.Hour)}).Error; err != nil {
+			t.Fatal(err)
+		}
+		refresh.Set("resource", "https://other.example/mcp")
+		if tokenRequest(f.router, refresh).Code != 400 {
+			t.Fatal("wrong resource accepted on refresh")
+		}
+		if resource == "" {
+			refresh.Del("resource")
+		} else {
+			refresh.Set("resource", resource)
+		}
+		response := tokenRequest(f.router, refresh)
+		if response.Code != 200 {
+			t.Fatal("MCP refresh failed", response.Code)
+		}
+		rotated := responseJSON(t, response)
+		if rotated["refresh_token"] == refresh.Get("refresh_token") {
+			t.Fatal("refresh token was not rotated")
+		}
+		next := assertTokenLifetimes(t, db, rotated, 30*24*time.Hour)
+		if next.GrantID != record.GrantID {
+			t.Fatal("refresh changed grant")
+		}
+		access = rotated["access_token"].(string)
+		grant, err := f.srv.store.AccessTokenGrant(t.Context(), digest(access))
+		if err != nil || grant.Resource != f.srv.mcpResource() {
+			t.Fatal("refresh lost resource binding", err)
+		}
+		if mcpRequest(t, f.router, access, "tools/list", nil).Code != 200 || userinfoStatus(f.router, access) != 401 {
+			t.Fatal("rotated MCP token has incorrect resource permissions")
+		}
+		record = next
+		if resource == "" {
+			refresh.Set("refresh_token", rotated["refresh_token"].(string))
+		}
 	}
 	if tokenRequest(f.router, refresh).Code != 400 || mcpRequest(t, f.router, access, "tools/list", nil).Code != 401 {
 		t.Fatal("refresh replay did not revoke grant")
@@ -412,7 +514,7 @@ func TestMCPBehindLoopbackProxy(t *testing.T) {
 }
 
 func TestMCPExpiredTokenAndInsufficientScope(t *testing.T) {
-	f := newFlows(t)
+	f := signedInAdministrator(t)
 	client, _ := createClient(t, f, true)
 	user, err := f.srv.store.UserByEmail(t.Context(), "admin@localhost")
 	if err != nil {

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/OXeu/authcenter/internal/store"
 )
@@ -209,7 +210,7 @@ func TestMCPRegistrationDiscoveryAndPreflight(t *testing.T) {
 }
 
 func TestMCPRegistrationRejectsInvalidMetadata(t *testing.T) {
-	f := newFlows(t)
+	f := signedInAdministrator(t)
 	for _, fields := range []map[string]any{
 		{"redirect_uris": []string{}},
 		{"redirect_uris": make([]string, 21)},
@@ -220,7 +221,9 @@ func TestMCPRegistrationRejectsInvalidMetadata(t *testing.T) {
 		{"response_types": []string{"token"}},
 		{"scope": "profile"},
 		{"scope": "mcp mcp"},
-		{"scope": "mcp offline_access"},
+		{"scope": "mcp offline_access", "grant_types": []string{"authorization_code"}},
+		{"scope": "mcp unknown"},
+		{"scope": "mcp offline_access offline_access"},
 		{"client_name": strings.Repeat("n", 129)},
 	} {
 		input := map[string]any{"redirect_uris": []string{"cursor://anysphere.cursor-mcp/oauth/callback"}}
@@ -244,6 +247,90 @@ func TestMCPRegistrationRejectsInvalidMetadata(t *testing.T) {
 	clients, err := f.srv.store.ListOAuthClients(t.Context())
 	if err != nil || len(clients) != 0 {
 		t.Fatal("invalid registration persisted a client", err)
+	}
+}
+
+func TestMCPRegistrationRefreshDefaults(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		fields  map[string]any
+		refresh bool
+	}{
+		{"omitted", nil, true},
+		{"mcp scope", map[string]any{"scope": "mcp"}, true},
+		{"explicit refresh", map[string]any{"scope": "mcp", "grant_types": []string{"authorization_code", "refresh_token"}}, true},
+		{"explicit offline access", map[string]any{"scope": "mcp offline_access"}, true},
+		{"opt out", map[string]any{"grant_types": []string{"authorization_code"}}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := signedInAdministrator(t)
+			db := tokenTestDB(t, f)
+			callback := "cursor:/callback"
+			input := map[string]any{"redirect_uris": []string{callback}}
+			for key, value := range tc.fields {
+				input[key] = value
+			}
+			response := f.request("POST", "/oauth/register", input)
+			if response.Code != 201 {
+				t.Fatal("registration failed", response.Code)
+			}
+			registered := responseJSON(t, response)
+			wantScopes := []string{"mcp"}
+			wantGrants := []any{"authorization_code"}
+			if tc.refresh {
+				wantScopes = append(wantScopes, "offline_access")
+				wantGrants = append(wantGrants, "refresh_token")
+			}
+			if grants, ok := registered["grant_types"].([]any); !ok || !slices.Equal(grants, wantGrants) || registered["scope"] != strings.Join(wantScopes, " ") {
+				t.Fatal("unexpected registration defaults")
+			}
+			client, ok := registered["client_id"].(string)
+			if !ok || client == "" {
+				t.Fatal("missing client ID")
+			}
+			loaded, err := f.srv.store.AuthorizationClientByID(t.Context(), client)
+			if err != nil || !slices.Equal(loaded.Scopes, wantScopes) {
+				t.Fatal("unexpected persisted scopes", err)
+			}
+			for _, scope := range []string{"", "mcp"} {
+				query := registeredAuthorizationQuery(f, client, callback)
+				wantScope := strings.Join(wantScopes, " ")
+				if scope != "" {
+					query.Set("scope", scope)
+					wantScope = scope
+				}
+				code := registrationCode(t, f, query, true)
+				form := url.Values{"client_id": {client}, "grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {callback}, "resource": {f.srv.mcpResource()}, "code_verifier": {strings.Repeat("v", 43)}}
+				exchanged := tokenRequest(f.router, form)
+				if exchanged.Code != 200 {
+					t.Fatal("code exchange failed", exchanged.Code)
+				}
+				tokens := responseJSON(t, exchanged)
+				if tokens["scope"] != wantScope || tokens["expires_in"] != float64(2592000) {
+					t.Fatal("unexpected token scope or lifetime")
+				}
+				if tc.refresh {
+					assertTokenLifetimes(t, db, tokens, 30*24*time.Hour)
+					refresh := url.Values{"client_id": {client}, "grant_type": {"refresh_token"}, "refresh_token": {tokens["refresh_token"].(string)}}
+					rotated := tokenRequest(f.router, refresh)
+					if rotated.Code != 200 {
+						t.Fatal("refresh failed", rotated.Code)
+					}
+					assertTokenLifetimes(t, db, responseJSON(t, rotated), 30*24*time.Hour)
+				} else {
+					if _, exists := tokens["refresh_token"]; exists {
+						t.Fatal("refresh token issued despite opt-out")
+					}
+					var record store.OAuthToken
+					if err := db.WithContext(t.Context()).First(&record, "access_hash = ?", digest(tokens["access_token"].(string))).Error; err != nil {
+						t.Fatal(err)
+					}
+					if record.RefreshHash != nil {
+						t.Fatal("refresh token persisted despite opt-out")
+					}
+				}
+			}
+		})
 	}
 }
 

@@ -87,8 +87,18 @@ func TestMigrateOAuthRegistrations(t *testing.T) {
 	if _, err := s.RedeemAuthorizationCode(t.Context(), code.Digest, legacy.ID, code.RedirectURI, code.Challenge, grant.Resource, OAuthToken{AccessHash: "redeemed", ExpiresAt: token.ExpiresAt}); err != nil {
 		t.Fatal("migration invalidated an authorization code", err)
 	}
+	if _, err := s.RotateOAuthToken(t.Context(), refresh, legacy.ID, "https://other.example/mcp", OAuthToken{}); !errors.Is(err, ErrInvalidGrant) {
+		t.Fatal("refresh accepted a different resource", err)
+	}
 	if _, err := s.RotateOAuthToken(t.Context(), refresh, legacy.ID, grant.Resource, OAuthToken{AccessHash: "rotated", ExpiresAt: token.ExpiresAt}); err != nil {
 		t.Fatal("migration invalidated a refresh token", err)
+	}
+	var rotated OAuthToken
+	if err := s.db.WithContext(t.Context()).First(&rotated, "access_hash = ?", "rotated").Error; err != nil {
+		t.Fatal(err)
+	}
+	if !rotated.RefreshExpiresAt.Equal(token.RefreshExpiresAt) {
+		t.Fatal("zero refresh expiry did not preserve previous expiry")
 	}
 	additional := grant
 	additional.ID = "pending-grant"

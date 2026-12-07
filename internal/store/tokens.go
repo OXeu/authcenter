@@ -13,6 +13,20 @@ import (
 // ErrInvalidGrant indicates an expired, mismatched, revoked or reused credential.
 var ErrInvalidGrant = errors.New("invalid grant")
 
+// OAuthAccessTokenTTL returns the access token lifetime for a resource binding.
+func OAuthAccessTokenTTL(resource string) time.Duration {
+	if resource != "" {
+		return 30 * 24 * time.Hour
+	}
+	return time.Hour
+}
+
+// AllowsRefresh reports whether a grant can receive a refresh token.
+func (g OAuthGrant) AllowsRefresh(client OAuthClient) bool {
+	return slices.Contains(strings.Fields(g.Scope), "offline_access") ||
+		g.Resource != "" && slices.Contains(client.Scopes, "offline_access")
+}
+
 func (s *Store) lockGrant(ctx context.Context, id, clientID string) (OAuthGrant, error) {
 	var grant OAuthGrant
 	err := s.db.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).First(&grant, "id = ? AND client_id = ? AND revoked = ?", id, clientID, false).Error
@@ -41,20 +55,17 @@ func (s *Store) RedeemAuthorizationCode(ctx context.Context, digest, clientID, r
 		if err := tx.db.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).First(&code, "digest = ? AND client_id = ?", digest, clientID).Error; err != nil {
 			return queryErr("load code", err)
 		}
+		client, err := tx.AuthorizationClientByID(ctx, clientID)
+		if err != nil {
+			return err
+		}
 		if redirectURI == "" {
 			if code.RedirectRequired {
 				return ErrInvalidGrant
 			}
-			client, err := tx.AuthorizationClientByID(ctx, clientID)
-			if err != nil {
-				return err
-			}
 			redirectURI = client.RedirectURIs[0]
 		}
-		if err := tx.validateOAuthRedirect(ctx, clientID, redirectURI); err != nil {
-			return err
-		}
-		if code.RedirectURI != redirectURI || code.Challenge != challenge {
+		if !slices.Contains(client.RedirectURIs, redirectURI) || code.RedirectURI != redirectURI || code.Challenge != challenge {
 			return ErrInvalidGrant
 		}
 		if code.Used {
@@ -64,7 +75,6 @@ func (s *Store) RedeemAuthorizationCode(ctx context.Context, digest, clientID, r
 		if !code.ExpiresAt.After(time.Now().UTC()) {
 			return ErrInvalidGrant
 		}
-		var err error
 		grant, err = tx.lockGrant(ctx, code.GrantID, clientID)
 		if err != nil {
 			return err
@@ -77,7 +87,7 @@ func (s *Store) RedeemAuthorizationCode(ctx context.Context, digest, clientID, r
 			return err
 		}
 		token.GrantID = grant.ID
-		if !slices.Contains(strings.Fields(grant.Scope), "offline_access") {
+		if !grant.AllowsRefresh(client) {
 			token.RefreshHash = nil
 		}
 		return queryErr("issue tokens", tx.db.WithContext(ctx).Create(&token).Error)
@@ -108,7 +118,7 @@ func (s *Store) RotateOAuthToken(ctx context.Context, digest, clientID, resource
 		if err != nil {
 			return err
 		}
-		if grant.Resource != resource {
+		if resource != "" && grant.Resource != resource {
 			return ErrInvalidGrant
 		}
 		if previous.Used {
@@ -123,7 +133,12 @@ func (s *Store) RotateOAuthToken(ctx context.Context, digest, clientID, resource
 			return err
 		}
 		next.GrantID = grant.ID
-		next.RefreshExpiresAt = previous.RefreshExpiresAt
+		if grant.Resource != "" {
+			next.ExpiresAt = time.Now().UTC().Add(OAuthAccessTokenTTL(grant.Resource))
+		}
+		if next.RefreshExpiresAt.IsZero() {
+			next.RefreshExpiresAt = previous.RefreshExpiresAt
+		}
 		return queryErr("rotate token", tx.db.WithContext(ctx).Create(&next).Error)
 	})
 	if err != nil {

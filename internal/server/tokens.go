@@ -114,7 +114,8 @@ func (s *Server) token(c *gin.Context) {
 	}
 	access, refresh := rand.Text()+rand.Text(), rand.Text()+rand.Text()
 	refreshHash := digest(refresh)
-	token := store.OAuthToken{AccessHash: digest(access), RefreshHash: &refreshHash, ExpiresAt: time.Now().UTC().Add(time.Hour), RefreshExpiresAt: time.Now().UTC().Add(30 * 24 * time.Hour)}
+	now := time.Now().UTC()
+	token := store.OAuthToken{AccessHash: digest(access), RefreshHash: &refreshHash, ExpiresAt: now.Add(store.OAuthAccessTokenTTL(resource)), RefreshExpiresAt: now.Add(90 * 24 * time.Hour)}
 	var grant store.OAuthGrant
 	var err error
 	switch c.PostForm("grant_type") {
@@ -163,7 +164,7 @@ func (s *Server) token(c *gin.Context) {
 	}
 	c.Header("Cache-Control", "no-store")
 	c.Header("Pragma", "no-cache")
-	body := gin.H{"access_token": access, "token_type": "Bearer", "expires_in": 3600, "scope": grant.Scope}
+	body := gin.H{"access_token": access, "token_type": "Bearer", "expires_in": int(store.OAuthAccessTokenTTL(grant.Resource) / time.Second), "scope": grant.Scope}
 	if c.PostForm("grant_type") == "authorization_code" && slices.Contains(strings.Fields(grant.Scope), "openid") {
 		identity, err := s.idToken(c, grant, access)
 		if err != nil {
@@ -173,7 +174,7 @@ func (s *Server) token(c *gin.Context) {
 		}
 		body["id_token"] = identity
 	}
-	if slices.Contains(strings.Fields(grant.Scope), "offline_access") {
+	if c.PostForm("grant_type") == "refresh_token" || grant.AllowsRefresh(client) {
 		body["refresh_token"] = refresh
 	}
 	c.JSON(200, body)

@@ -57,7 +57,7 @@ func (s *Server) registerClient(c *gin.Context) {
 		return
 	}
 	if len(input.GrantTypes) == 0 {
-		input.GrantTypes = []string{"authorization_code"}
+		input.GrantTypes = []string{"authorization_code", "refresh_token"}
 	}
 	if len(input.ResponseTypes) == 0 {
 		input.ResponseTypes = []string{"code"}
@@ -76,9 +76,6 @@ func (s *Server) registerClient(c *gin.Context) {
 	scopes := strings.Fields(input.Scope)
 	if len(scopes) == 0 {
 		scopes = []string{mcpScope}
-		if refresh {
-			scopes = append(scopes, "offline_access")
-		}
 	}
 	if !slices.Contains(scopes, mcpScope) || len(scopes) > 2 {
 		oauthError(c, http.StatusBadRequest, "invalid_client_metadata")
@@ -89,6 +86,9 @@ func (s *Server) registerClient(c *gin.Context) {
 			oauthError(c, http.StatusBadRequest, "invalid_client_metadata")
 			return
 		}
+	}
+	if refresh && !slices.Contains(scopes, "offline_access") {
+		scopes = append(scopes, "offline_access")
 	}
 	if !s.rateLimit(c, "oauth-register", c.ClientIP(), 30, 60) {
 		return

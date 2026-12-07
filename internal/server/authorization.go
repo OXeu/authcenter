@@ -133,6 +133,9 @@ func (s *Server) authorize(c *gin.Context) {
 		scopes = []string{"profile", "email"}
 		if client.Dynamic || q.Get("resource") == s.mcpResource() {
 			scopes = []string{mcpScope}
+			if slices.Contains(client.Scopes, "offline_access") {
+				scopes = append(scopes, "offline_access")
+			}
 		}
 	}
 	for _, scope := range scopes {
